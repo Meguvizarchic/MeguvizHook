@@ -83,8 +83,8 @@ configure(publishableProjects.map { project(":$it") }) {
                 url.set("https://github.com/Meguvizarchic/MeguvizHook")
                 licenses {
                     license {
-                        name.set("The Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                        name.set("AGPL-3.0 + NO CLAUDE Strict License (AGPLNC-3.0-Strict)")
+                        url.set("https://github.com/Meguvizarchic/MeguvizHook/blob/main/LICENSE")
                         distribution.set("repo")
                     }
                 }

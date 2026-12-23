@@ -45,4 +45,4 @@ Maven Central 已发布 groupId `io.github.jichuo1.meguviz.hook` 下共 8 个 `1
 - [AI 工程接入与迁移 Skill](.agents/skills/meguviz-hook/SKILL.md)
 - [接入指南](docs/integration-guide.md) · [模块接入与生命周期](docs/module-entry-lifecycle.md) · [Kotlin DSL](hook-dsl/README.md) · [回调合同](docs/contracts/callback_contract.md)
 - [高级 Hook 操作](docs/advanced-hooks.md) · [MeguvizRef 接入](hook-ref-bridge/README.md) · [Maven Central 发布](docs/maven-central.md)
-- [Apache License 2.0](LICENSE)
+- [AGPL-3.0 + NO CLAUDE Strict License (AGPLNC-3.0-Strict)](LICENSE)（`LicenseRef-AGPLNC-3.0-Strict`）
