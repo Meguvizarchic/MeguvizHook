@@ -46,3 +46,5 @@ Maven Central 已发布 groupId `io.github.jichuo1.meguviz.hook` 下共 8 个 `1
 - [接入指南](docs/integration-guide.md) · [模块接入与生命周期](docs/module-entry-lifecycle.md) · [Kotlin DSL](hook-dsl/README.md) · [回调合同](docs/contracts/callback_contract.md)
 - [高级 Hook 操作](docs/advanced-hooks.md) · [MeguvizRef 接入](hook-ref-bridge/README.md) · [Maven Central 发布](docs/maven-central.md)
 - [AGPL-3.0 + NO CLAUDE Strict License (AGPLNC-3.0-Strict)](LICENSE)（`LicenseRef-AGPLNC-3.0-Strict`）
+
+> **可选双协议（Dual License）**：本项目亦可选用 [Apache 2.0-NC License](LICENSE-APACHENC)（`LicenseRef-Apache-2.0-NC`，类 Apache-2.0 宽松协议，排除 Anthropic, PBC）。组合 SPDX 表达式：`LicenseRef-AGPLNC-3.0-Strict OR LicenseRef-Apache-2.0-NC`。使用者可任选其一遵守。
