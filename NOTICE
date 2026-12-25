@@ -28,4 +28,4 @@ Bilibili_Innocent_Lab (BIL) was read read-only to align toolchain versions and t
 libxposed 102 entry metadata layout. No BIL business code, resources or data paths are copied,
 and no BIL optimization is claimed as a MeguvizHook result.
 
-Dual-license option (2026-12-25): This project is alternatively available under the Apache 2.0-NC License (SPDX: LicenseRef-Apache-2.0-NC, see LICENSE-APACHENC). Combined SPDX: LicenseRef-AGPLNC-3.0-Strict OR LicenseRef-Apache-2.0-NC. Third-party upstream notices remain unchanged.
+Dual-license option: This project is alternatively available under the Apache 2.0-NC License (SPDX: LicenseRef-Apache-2.0-NC, see LICENSE-APACHENC). Combined SPDX: LicenseRef-AGPLNC-3.0-Strict OR LicenseRef-Apache-2.0-NC. Third-party upstream notices remain unchanged.
