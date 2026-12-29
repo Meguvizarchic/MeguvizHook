@@ -122,6 +122,32 @@ public final class ClosedRegistrationReleaseTest {
         assertEquals(0, environment.activeRegistrationCount());
     }
 
+    @Test public void closingTheEnvironmentFromAnUninstallIsRejectedAndLeavesItOpen() {
+        for (boolean underMonitor : new boolean[]{false, true}) {
+            Backend backend = new Backend();
+            try (HookEnvironment environment = HookEnvironment.create(backend)) {
+                HookRegistration closing = TestSupport.installOrFail(environment, spec("release.uninstalling"));
+                TestSupport.installOrFail(environment, spec("release.other"));
+                Throwable[] rejected = new Throwable[1];
+                backend.onNextUninstall = () -> rejected[0] = TestSupport.capture(environment::close);
+                CloseReport report;
+                if (underMonitor) {
+                    synchronized (environment) { report = closing.close(); }
+                } else {
+                    report = closing.close();
+                }
+                String label = "underMonitor=" + underMonitor;
+                assertTrue(label, rejected[0] instanceof IllegalStateException);
+                assertFalse(label, environment.isCloseRequested());
+                assertEquals(label, CloseReport.EntryRestoration.RESTORED, report.entryRestoration());
+                assertEquals(label, 1, backend.uninstalls);
+                assertEquals(label, 1, environment.activeRegistrationCount());
+                TestSupport.installOrFail(environment, spec("release.still-open"));
+            }
+            assertEquals(3, backend.uninstalls);
+        }
+    }
+
     @Test public void theNextInstallReleasesClosedCallbacks() throws Exception {
         try (HookEnvironment environment = HookEnvironment.create(new Backend())) {
             WeakReference<BeforeCallback> callback = installAndClose(environment);

@@ -77,13 +77,14 @@ if (receipt.isInstalled()) {
 
 - `HookInvocation` 仅在回调线程且回调返回前有效；跨线程或超时访问抛 `HookContractException`，重入调用拥有独立调用帧。
 - 单 after 且无 before 回调时复用专用通道并共享调用帧；多个回调时，after 回调中的 `invocation` 与 `result` 可能是同一借用对象，切勿依赖两者对象引用同一性。
+- after 回调抛异常时：原方法已抛异常则保留原异常，after 异常只记入 `DiagnosticsSink`；其余情况传播首次 after 异常，包括 before 用 `setEarlyThrowable` 设置过提前异常的情况。
 - `AroundInvocation.proceed()` 每次调用至多执行一次；重复调用、跨线程调用或回调后调用均抛出合同异常。
 - `entrySnapshot()` 返回浅槽快照（复制数组、共享元素引用）。在 `around` 中如需读取当时参数槽，可调用 `InvocationArguments.copyOf(invocation)`（同样须遵守回调期借用约束）。
 - `HookRegistration.close()` 后到达框架入口的调用走透传（passthrough）：原方法执行一次，不触发 SDK 回调。
 
 ## 5. 身份模型
 
-`ProcessIdentity`、`CodeScopeIdentity`、`CodeEpoch`、`HookGeneration`、`ServiceEpoch`、`ConfigRevision`、`NativeArtifactIdentity` 分别建模；后三者在当前版本中仅作为独立身份类型存在，默认路径不创建对应服务或 native 资源。
+`ProcessIdentity`、`CodeScopeIdentity`、`CodeEpoch`、`HookGeneration`、`ServiceEpoch`、`ConfigRevision`、`NativeArtifactIdentity` 分别建模，均为 `hook-api` 中的独立值类型。当前版本的 core、后端与可选桥都不创建或接收这些类型：运行时直接比较 `ClassLoader` 引用，代码代次与注册代次使用 `BackendContext.codeEpoch()` 和 `generation()` 的 `long` 值，也不存在对应的服务或 native 资源。
 
 ## 6. 明确拒绝的形状
 

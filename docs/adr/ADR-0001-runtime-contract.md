@@ -30,7 +30,7 @@
 | READ_ARGS_VIEW | 显式借用入口只读参数视图，回调结束即不可访问；保留原参数下传，不承诺深拷贝或框架零分配 | `BackendInvocation.readOnlyArguments()`；flyweight 传输为 `ChainAccessor.argument` |
 | ENTRY_SNAPSHOT | 进入注册时的**浅槽快照**：复制数组、共享对象；不深拷贝、不回滚对象内部 | `args.clone()` |
 | MUTABLE_ARGS | 写入经 primitive/引用/null 校验，对下游 continuation 生效；首次访问参数槽时获取后端参数数组，下游前已获取则传给下游（例外见下文） | `InvocationFrame`、`TypeChecks` |
-| AROUND | 与 before/after 互斥（本版）；continuation at-most-once | `Dispatcher.dispatchAround` |
+| AROUND | 与 before/after 互斥（本版）；continuation at-most-once | `Dispatcher.runAround` |
 
 同一 invocation 不可跨线程重用；每个回调收到独立借用视图，其 invocation 和结果槽在该回调返回后
 立即失效，即使其他回调正在处理同一次调用也不能复用旧视图。重入（含递归与同步回入）每层新建
@@ -94,6 +94,7 @@ SDK 自有包装默认**每次 invocation 至多一次下游执行**；更宽语
 | original 抛异常 | 原 throwable 进入 after，未替换则**同一实例**抛出 | 吞异常、自动重新 proceed |
 | after 抛异常，original 已成功 | 传播 after 异常，original 保持 1 次 | “恢复”导致第二次副作用 |
 | after 抛异常，original 也已抛 | 保留原 throwable；after 失败记入**有界**诊断 | 替换原异常、额外再执行 |
+| after 抛异常，before 已设置提前异常 | 传播首次 after 异常，提前异常被取代且不记诊断，original=0 次 | 把提前异常当作原方法异常保留 |
 | around proceed 后失败 | 传播 around 异常，proceed 次数不增加 | catch 后第二次 proceed |
 | around 先设置 early outcome 再 proceed | 抛 `HookContractException`，original=0 次 | 已早退仍执行原方法 |
 | around 第二次 proceed | `HookContractException`，original 不因此再执行 | 隐式多次 continuation |

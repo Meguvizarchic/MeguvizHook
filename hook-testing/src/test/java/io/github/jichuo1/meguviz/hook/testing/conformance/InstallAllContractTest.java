@@ -380,6 +380,30 @@ public final class InstallAllContractTest {
         assertEquals(closing.opened.get(), closing.closed.get());
     }
 
+    @Test public void closeFromAnotherThreadWaitsForTheWholeCall() throws Exception {
+        HookEnvironment env = HookEnvironment.create(FakeBackend.create());
+        List<RegistrationReceipt> receipts = new ArrayList<RegistrationReceipt>();
+        Thread closer = new Thread(env::close, "install-all-closer");
+        closer.setDaemon(true);
+        env.installAll(Arrays.asList(
+                spec("closer.add", method("add", "int", "int")),
+                spec("closer.concat", method("concat", "java.lang.String", "java.lang.String"))),
+                receipt -> {
+                    receipts.add(receipt);
+                    if (receipts.size() > 1) return;
+                    closer.start();
+                    long start = System.nanoTime();
+                    while (closer.isAlive() && closer.getState() != Thread.State.BLOCKED
+                            && System.nanoTime() - start < 5_000_000_000L) Thread.yield();
+                    assertEquals("close waits for the environment monitor", Thread.State.BLOCKED, closer.getState());
+                });
+        closer.join(5000);
+        assertFalse(closer.isAlive());
+        assertTrue(receipts.get(0).isInstalled());
+        assertTrue("the close came after the last spec", receipts.get(1).isInstalled());
+        assertEquals(0, env.activeRegistrationCount());
+    }
+
     @Test public void initializingDescriptorTargetsInitializeThroughTheBatch() {
         assertFalse(InitProbe.initialized);
         HookEnvironment env = HookEnvironment.create(FakeBackend.create());

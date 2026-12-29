@@ -44,9 +44,9 @@
     "trace_session_and_ref_session": "JVM correctness and synthetic desktop probes; no Binder or ART runtime qualification",
     "durable_delivery": "not provided",
     "device_functional_cell": "API101 and API102 backends passed 15 checks each on one Android 17 device with an API102 framework, with the 1.2.3 source including the callback fix; native API101 framework not verified",
-    "device_performance": "not qualified; ART dispatch overhead measured on one device without a real framework, see docs/research/device-performance-plan.md",
+    "device_performance": "not qualified; ART dispatch overhead and one same-control A/A batch on a real API102 framework measured on one device, GATE-002 not frozen, see docs/research/device-performance-plan.md",
     "jvm_microbenchmarks": "host JDK 17 x86-64 JMH only; not ART, framework or device evidence",
-    "ref_bridge_against_ref_1_1_snapshot": "round 2: 52 of 54 bridge tests pass on Ref 1.1.0-SNAPSHOT; the 2 failures pin Ref 1.0.0 API absence by design"
+    "ref_bridge_ref_versions": "built and tested on Ref 1.2.0; legacyRefTest reruns the compatibility contract on Ref 1.0.0"
   },
   "performance_profile": "work/performance/performance_profile.json",
   "documentation": "docs/HANDOFF.md"

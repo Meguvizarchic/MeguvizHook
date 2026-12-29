@@ -55,5 +55,5 @@ hook-api  ←  hook-core  ←  backend-libxposed-101  ←  sample-module-101
   已发布的 `1.2.0` 中 api/core/dsl/testing 为 Java 8。
 - `hook-dsl` 的 api/core 公开传递依赖由独立 `sample-kotlin-contracts` 编译与运行证明。
 - Kotlin DSL、KSP、协程不是 Java 消费的前置。
-- 回退：任何新公开面若需收缩，在 0.x 阶段以 ADR 撤回并保留旧制品；不在运行中切换 backend
+- 回退：已发布的公开面不直接删除，如需收缩须先以 ADR 说明，并保留旧制品；不在运行中切换 backend
   重放已发生的副作用。
