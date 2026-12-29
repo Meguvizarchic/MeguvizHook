@@ -63,6 +63,8 @@
 - 首次推送后的修复（`60d8114`）：`HookInstallException` 的回执字段改为 `transient`，反序列化后 `receipt()` 返回 `null`；`RefBridgeBatchProbe` 不再调用新版 JDK 中已过时的 `Thread.getId()`。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1103 项测试，无失败、无跳过；JDK 17 上 `hook-core`、`hook-ref-bridge`、`legacyRefTest`、`apiCheck` 通过。
 - 类型化回调修复（`11d6ac8`）：`TypedCallbacks` 只在失败时加载报错文案，`InvocationFrame` 两处空值检查同样处理，异常类型与文字不变。真机前台混跑中裸 SDK 写参数由 146.3 降到 48.2 ns，BIL 适配层默认 `before` 只读参数由 203.1 降到 76.4 ns，数据与限制见 `docs/research/hotpath-round-3.md` 第 5 节。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1105 项测试，无失败、无跳过；JDK 17 上受影响模块与 `apiCheck` 通过；远端 `Verify` `52445967555`（JDK 27）全部步骤通过。
 
+- `InvocationArguments.copyOf` 同样改为只在空参数时加载报错文案，异常类型与文字不变，新增 1 项测试；受影响模块共 771 项测试与 `apiCheck` 通过。BIL 没有使用该方法。Kotlin DSL 的 `argumentOrNull` 也会加载参数名，但那是编译器生成的空值检查，去掉须关闭整个模块的检查，因此不改。
+
 - 契约样例：`:sample-java-contracts:run`、`:sample-kotlin-contracts:run` 通过；`tools/ci/test_runtime_dependencies.sh` 通过。
 - Python 工具测试：`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/device-cell` 20 项、`tools/performance` 348 项，均通过。
 - 真机复测（含以上修改，PMA110，Android 17，LSPosed 2.2.2 / API 102）：两后端各 15 项 check 通过，核验退出码 0，测试包已卸载，其他模块状态不变。102 run `669ede86-d14c-417b-8eaf-9536ad2f9dbc`，101 run `d2c4a70c-ed73-4db0-8e77-1feebf2de34f`。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。证据在 `work/evidence/local/device-20261229-PMA110-cell-v3/`，脚本为 `run_cell_wave3.ps1`。
@@ -88,10 +90,10 @@
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
 - CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。分支 `optimize/post-1.2.0` 首次 `Verify`（`52436997965`）因 JDK 27 的 `[serial]` 警告失败，`60d8114` 修复后 `52438744549` 全部步骤通过，合规检查 `52438748539` 也通过。
-- 真实框架下的性能（B 层 A/A）、原生 101 框架、长轮次变慢的原因。
+- 真实框架下的 A0/A2 正式对照、原生 101 框架、长轮次变慢的原因。
 
 ## 待办
 
 1. 后续提交推送到 `optimize/post-1.2.0` 后，重新手动触发 `Verify`。
-2. B 层 A/A 另行征得同意，其数据供冻结 `GATE-002`。
+2. B 层 A/A 已完成（16 对最大差异 1.88%，见 `docs/research/device-performance-plan.md`），待所有者据此冻结 `GATE-002`。证据在 `work/evidence/local/loop-aa-1.2.3-20261229/`。
 3. 推送和发版另行征得同意。
