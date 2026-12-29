@@ -8,8 +8,6 @@
 
 package io.github.jichuo1.meguviz.hook.api;
 
-import java.util.Objects;
-
 /** Utilities for explicitly copying borrowed invocation argument slots. */
 public final class InvocationArguments {
     private InvocationArguments() {
@@ -24,7 +22,8 @@ public final class InvocationArguments {
      * @return an independent array containing the references observed during this call
      */
     public static Object[] copyOf(ReadArgsInvocation invocation) {
-        Objects.requireNonNull(invocation, "invocation");
+        // The message loads only on failure: ART may resolve a string constant at run time on every call.
+        if (invocation == null) throw new NullPointerException("invocation");
         int count = invocation.argumentCount();
         Object[] copy = new Object[count];
         for (int index = 0; index < count; index++) {

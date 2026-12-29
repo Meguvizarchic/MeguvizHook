@@ -58,6 +58,13 @@ public class InvocationArgumentsTest {
     }
 
     @Test
+    public void nullInvocationIsRejectedByName() {
+        Throwable failure = TestSupport.capture(() -> InvocationArguments.copyOf(null));
+        assertTrue(String.valueOf(failure), failure instanceof NullPointerException);
+        assertEquals("invocation", failure.getMessage());
+    }
+
+    @Test
     public void copyChecksThreadAndLifetimeEvenForZeroArguments() throws Throwable {
         Executable noArguments = TestSupport.method("noArguments");
         FakeBackend backend = FakeBackend.create();
