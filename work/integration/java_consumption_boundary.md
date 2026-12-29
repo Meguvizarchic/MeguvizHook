@@ -1,6 +1,6 @@
 # Java 消费与依赖边界
 
-`hook-api` 和 `hook-core` 是纯 JVM 模块，构建为 Java 8 兼容字节码；Java 使用者不需要启用 Kotlin DSL、Android 运行时或代码生成器。两代 libxposed 后端是独立 Android 适配器，调用方按目标框架选择对应制品。
+`hook-api` 和 `hook-core` 是纯 JVM 模块，构建为 Java 17 字节码（已发布的 `1.2.0` 为 Java 8）；Java 使用者不需要启用 Kotlin DSL、Android 运行时或代码生成器。两代 libxposed 后端是独立 Android 适配器，调用方按目标框架选择对应制品。
 
 ## 公开 API 检查
 

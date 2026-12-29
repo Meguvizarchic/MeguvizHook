@@ -14,7 +14,7 @@ description: 指导在 Android libxposed（API 101/102）模块中接入与迁�
 1. **确认发布口径与源码边界**：
    - **Maven Central `1.2.0`（8 个制品，支持 `meguviz-bom:1.2.0`）**：`hook-api`、`hook-core`、`hook-dsl`、`hook-testing`、`hook-ref-bridge`、`hook-dex-bridge`（含 `DexRefHookBridge.queryAndBindBatch`）、`backend-libxposed-101`、`backend-libxposed-102`（含 `BinderTrace102.slicedReceiver` / `slicedReceiverForFrameSizes`）。
    - **仓库源码树（8 个模块）**：模块与 Central `1.2.0` 相同；源码可能含尚未发布的后续改动，以 `work/hook/api_dump_*.txt` 基线为准。
-2. **核对工具链与框架版本**：检查 `gradle/libs.versions.toml` 与 `build.gradle.kts`，确认运行框架为 libxposed API `101.0.0` 还是 `102.0.0`，Android 模块编译要求 `compileSdk 37.2`、`minSdk 27`、`buildToolsVersion 37.0.0`、`Java 17`（`hook-api` / `hook-core` / `hook-dsl` / `hook-testing` 为 Java 8 字节码）。
+2. **核对工具链与框架版本**：检查 `gradle/libs.versions.toml` 与 `build.gradle.kts`，确认运行框架为 libxposed API `101.0.0` 还是 `102.0.0`，Android 模块编译要求 `compileSdk 37.2`、`minSdk 27`、`buildToolsVersion 37.0.0`、`Java 17`（Central `1.2.0` 的 `hook-api` / `hook-core` / `hook-dsl` / `hook-testing` 为 Java 8 字节码，之后的源码统一为 Java 17）。
 3. **盘点现有拦截与生命周期**：检索 `XposedInterface.hook`、`XC_MethodHook`、`HookHandle.unhook()`、日志/IPC 上报及 API 102 `onHotReloading` / `onHotReloaded`。
 
 盘点输出只需写明：选定后端代次、是否需要 Kotlin DSL / Ref 桥 / Dex 桥 / 诊断模块，以及宿主代次（`codeEpoch`）与关闭触发点；确认后再改代码。
@@ -93,8 +93,8 @@ val receipts = hooks.installAll {
    - 打 R8 Release 包并检查 `consumer-rules.pro` 生效情况（如 `CoreAfterBridge`、`CoreChainBridge` 与 Ref 桥规则）。
 2. **本库源码自检命令**（在仓库根目录执行，Windows 用 `gradlew.bat`）：
    - JVM 测试、样例与后端单测：
-     `./gradlew :hook-core:test :hook-ref-bridge:test :hook-dsl:test :hook-testing:test :sample-java-contracts:run :sample-kotlin-contracts:run :backend-libxposed-101:testDebugUnitTest :backend-libxposed-102:testDebugUnitTest --no-daemon`
-   - 公开 API 基线与全量 Android lint：
-     `./gradlew apiCheck lint --no-daemon`
+     `./gradlew :hook-core:test :hook-ref-bridge:test :hook-ref-bridge:legacyRefTest :hook-dsl:test :hook-testing:test :sample-java-contracts:run :sample-kotlin-contracts:run :backend-libxposed-101:testDebugUnitTest :backend-libxposed-102:testDebugUnitTest :hook-dex-bridge:testDebugUnitTest --no-daemon`
+   - 公开 API 基线、Android API 27 兼容检查与全量 Android lint：
+     `./gradlew apiCheck animalsnifferMain lint --no-daemon`
 3. **失败与回退核对**：检查 `RegistrationReceipt.Status`（`PARTIALLY_INSTALLED`、`CONFLICT`、`STALE_IDENTITY`、`UNSUPPORTED_CAPABILITY`）及 `CloseReport.entryRestoration()`，确认部分成功项已释放且不重试未知结果句柄。
 4. **交付摘要**：写明选用的 `backend` 版本、依赖坐标口径（Central `1.2.0` 还是 `main` 源码）、回调形状选择、`codeEpoch` 推进策略与实测命令结果。

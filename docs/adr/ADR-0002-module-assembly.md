@@ -50,9 +50,10 @@ hook-api  ←  hook-core  ←  backend-libxposed-101  ←  sample-module-101
 
 ## 4. Java/Kotlin 稳定消费边界
 
-- `hook-api`/`hook-core` 为 Java 8 字节码，纯 JVM 可消费（`sample-java-contracts` 证明）。
+- 修订（2026-12-29）：全部 8 个模块统一为 Java 17 字节码，`hook-api`/`hook-core` 仍可由纯 JVM 工程消费
+  （`sample-java-contracts` 证明）。纯 JVM 模块另用 `animalsnifferMain` 检查 Android API 27 上不存在且 D8 无法补齐的接口。
+  已发布的 `1.2.0` 中 api/core/dsl/testing 为 Java 8。
 - `hook-dsl` 的 api/core 公开传递依赖由独立 `sample-kotlin-contracts` 编译与运行证明。
-- Android 模块使用 Java 17 语言级，与 BIL 一致；不改变 api/core 的字节码目标。
 - Kotlin DSL、KSP、协程不是 Java 消费的前置。
 - 回退：任何新公开面若需收缩，在 0.x 阶段以 ADR 撤回并保留旧制品；不在运行中切换 backend
   重放已发生的副作用。

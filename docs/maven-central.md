@@ -44,7 +44,7 @@ python tools/central/make_bundle.py \
 
 > 预览包无签名，不可用于正式上传。`hook-dsl` 的文档 JAR 包含使用指南与合同文档，不含逐符号生成的 Kotlin API 文档。
 
-打包后请按[独立消费者检查](../verification/central-consumer/README.md)分别以 Gradle module metadata 与 Maven POM 模式验证本地 staging 与示例 APK 的 DEX 类隔离。
+打包后请按[独立消费者检查](../verification/central-consumer/README.md)分别以 Gradle module metadata 与 Maven POM 模式验证本地 staging 与示例 APK 的 DEX 类隔离。手动触发 `Verify` 工作流时，也会用占位版本执行同样的未签名打包与消费检查。
 
 ## 签名与正式打包
 
@@ -60,3 +60,12 @@ python tools/central/make_bundle.py \
 ```
 
 `gpgv` 须可执行（不在 `PATH` 时传入 `--gpgv`）。打包器说明见[打包器文档](../tools/central/README.md)。上传前仍需确认包内容、密钥有效性与命名空间权限。
+
+## 更新 BOM
+
+`meguviz-bom` 在独立仓库 `Meguvizarchic/MeguvizBom` 维护，不由本仓库的构建生成。只发布 Hook 制品时，通过 `meguviz-bom:1.2.0` 引入的消费方仍会得到 `1.2.0`。
+
+1. 先发布并确认 8 个 Hook 制品已可从 Maven Central 下载。
+2. 在 BOM 仓库核对成员清单：须包含 `hook-dex-bridge` 与 `dexmeguviz-android`，不得包含尚未发布的成员。
+3. 决定只提升 Hook 成员还是整个家族同时提升，再设置 BOM 版本并运行该仓库自带的检查。
+4. 签名并发布 BOM，之后更新本仓库 README、接入指南与 AI Skill 中的版本号。

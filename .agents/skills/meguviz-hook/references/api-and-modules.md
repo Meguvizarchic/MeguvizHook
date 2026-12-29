@@ -17,6 +17,8 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 | `backend-libxposed-101` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed101Backend`（配 `compileOnly libxposed:api:101.0.0`） |
 | `backend-libxposed-102` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed102Backend`、`LibXposed102ReloadSession`、`BinderTrace102` |
 
+表中的 Java 8 指已发布的 `1.2.0`；之后的仓库源码统一为 Java 17。
+
 ### `1.2.0` 新增 API 清单
 
 以下符号自 `1.2.0` 起提供，`1.0.0` 中没有：

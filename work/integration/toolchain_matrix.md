@@ -7,7 +7,7 @@
 | Gradle | `gradle/wrapper/gradle-wrapper.properties` 中锁定发行版及校验和 |
 | Android Gradle Plugin、Kotlin、libxposed、JUnit | `gradle/libs.versions.toml` |
 | Android compile/min/target SDK | `gradle.properties` 与各 Android 模块的 Gradle 配置；compile SDK minor 由模块配置指定 |
-| JVM 核心 | Java 8 字节码目标，见根 `build.gradle.kts` |
+| JVM 核心 | Java 17 字节码目标，见根 `build.gradle.kts` |
 | Android 适配器与样例 | 各模块构建文件中的 Java 和 Android 配置 |
 | CI 所用 JDK 和 Android SDK | `.github/workflows/verify.yml`；实际运行结论以对应提交的 CI 状态为准 |
 

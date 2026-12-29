@@ -6,8 +6,8 @@
 
 | 模块 | 角色 | 依赖与字节码 |
 | --- | --- | --- |
-| `hook-api` | 公开合同类型 | 仅 JDK（Java 8 字节码） |
-| `hook-core` | `HookEnvironment`、安装规划、分发与 SPI | `hook-api`（Java 8 字节码） |
+| `hook-api` | 公开合同类型 | 仅 JDK（Java 17 字节码；Central `1.2.0` 为 Java 8） |
+| `hook-core` | `HookEnvironment`、安装规划、分发与 SPI | `hook-api`（Java 17 字节码；Central `1.2.0` 为 Java 8） |
 | `hook-dsl` | 可选 Kotlin DSL | `hook-api`、`hook-core` |
 | `hook-ref-bridge` | 可选 MeguvizRef 目标定位桥 | `hook-core`、`meguviz-ref-core`（Java 17） |
 | `hook-dex-bridge` | 可选 DEX 扫描 + Ref 定位桥（Central `1.2.0`） | `hook-core`、`meguviz-ref-core`、`dexmeguviz-android`（AAR / Java 17） |

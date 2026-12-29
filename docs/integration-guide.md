@@ -80,6 +80,8 @@ hooks.install("feature.title", target) { replaceConstant("") }
 | 包裹原方法、至多调用一次下游 | `around { it.proceed() }` | 参数仅在访问时获取 |
 | 需要入口时刻的参数快照 | `access(ENTRY_SNAPSHOT)` | 入口取参数并浅复制一份快照 |
 
+只读参数时优先用 `beforeArgs` / `afterArgs`。`READ_ARGS`、`MUTABLE_ARGS` 或 `ENTRY_SNAPSHOT` 配合 after 时会把复制出的参数数组交给下游，`around` 在 `proceed()` 前读过参数时也是如此；LSPosed 2.2.2 对这种调用有额外开销。
+
 宿主 JDK 17 x86-64 上的 JMH 微基准（见[热路径第 2 轮](research/hotpath-round-2.md)）：单 before `NO_ARGS` 约 24 ns、64 B；`READ_ARGS_VIEW` 约 32 ns、64 B；before + after 约 40 ns、144 B；`AROUND` 一次 proceed 约 29 ns、88 B；8 线程并发单 before 约 43 ns。当前开发源码（尚未发布）的分配进一步降为 56、56、104 与 80 B，见[热路径第 3 轮](research/hotpath-round-3.md)。
 
 ## 5. 批量安装与解析
@@ -140,11 +142,39 @@ TraceBatchPoller poller = TraceBatchPoller.start(
 
 ## 7. 关闭
 
-单个 Hook 调用 `registration.close()` 并检查 `CloseReport`；模块退出时关闭 `environment`。`MeguvizRefResolverSession`、`TraceBatchPoller` 与压缩会话需各自独立关闭。关闭请求、在途工作退出与底层资源释放属于不同阶段，见[显式请求关闭](close-request.md)。
+单个 Hook 调用 `registration.close()` 并检查 `CloseReport`，入口已恢复的注册会在环境下次安装或查询数量时释放；模块退出时关闭 `environment`。`MeguvizRefResolverSession`、`TraceBatchPoller` 与压缩会话需各自独立关闭。关闭请求、在途工作退出与底层资源释放属于不同阶段，见[显式请求关闭](close-request.md)。
 
 ## 8. 自定义后端（可选）
 
 第三方后端实现 `HookBackend` 并将 `DispatchChannel` 接到框架回调即可，普通 `dispatch()` 路径始终可用。若希望省去每次调用的适配器对象，可额外实现无状态的 `spi.ChainAccessor<框架链类型>`，在绑定时通过 `CoreChainBridge.bind(channel, 标记, accessor)` 获取函数并在每次回调调用（返回该标记表示原样执行一次原方法）。101/102 后端已实现此模式，语义与 `BackendInvocation` 一致（见 [ADR-0001](adr/ADR-0001-runtime-contract.md) §2、§6）。后端的 `exit` 必须与 `tryEnter` 在同一线程成对调用。
+
+## 从 `1.2.0` 升级
+
+以下变化属于 `1.2.0` 之后的源码，默认版本为 `1.2.3`，尚未发布。公开签名只有新增，没有删除或修改。
+
+**环境要求**
+
+- `hook-api`、`hook-core`、`hook-dsl`、`hook-testing` 由 Java 8 改为 Java 17。Android 模块使用后端时本来就需要 Java 17；仍在 Java 8 或 11 上的纯 JVM 工程须升级或留在 `1.2.0`。
+- `hook-dsl` 可由 Kotlin 2.3 及以上的编译器读取。
+
+**安装与解析**
+
+| 情形 | `1.2.0` | 现在 |
+| --- | --- | --- |
+| 101/102 后端的目标是抽象方法或 `Constructor.newInstance` | 交给框架处理，框架抛出的异常会传出并隔离该 ID | 返回 `FAILED` 回执，批量安装继续 |
+| 自定义解析器返回 `null`，或结果中含 `null` | `FIRST` 下可能照常安装 | `FAILED` |
+| `parameters(...)` 中含 `null` 元素 | 该位置匹配任意类型 | 构建时抛 `NullPointerException`；传 `null` 数组仍表示任意重载 |
+| 构造器描述符不写参数类型，类中另有合成构造器（如 Kotlin 默认参数） | 一并匹配，`UNIQUE` 报歧义 | 只匹配源码声明的构造器；写全参数类型仍可选中合成构造器 |
+| `activeRegistrationCount()` | 包含已单独关闭的注册 | 不包含已关闭且入口已恢复的注册 |
+
+`FakeBackend` 不检查抽象方法，因此 JVM 测试能装上的目标在 101/102 后端上可能返回 `FAILED`。
+
+**参数传递**：注册只有 before 回调且没有写过参数时，后端的 `proceed` 会收到 `null`，含义是沿用原参数。自定义后端须支持这一约定。下游旧式 Hook 若原地修改参数数组，上游 Hook 此时可以读到修改。
+
+**热重载与诊断**
+
+- 热重载会话关闭后，用从未尝试过的令牌调用 `adopt` 会返回 `FAILED` 回执，不再抛异常，也不隔离该 ID。旧 Hook 此时仍然生效，见[热重载接入](hot-reload-102.md)。
+- `TraceBatchPoller.resume()` 在执行器拒绝任务时返回 `false`；传输抛出 `InterruptedException` 后会恢复工作线程的中断标志。
 
 ## 常见问题
 
