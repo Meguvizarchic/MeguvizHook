@@ -81,7 +81,7 @@ DIRECT 引擎的分发路径不使用 SDK，所以 `old` 与 `new` 两个包里�
 
 1. 为当前源码构建的 APK 生成声明支持 loop 的新签名审计。
 2. 先做同控制 A/A，最多 16 对 32 个进程，流程见 [`LOOP_PILOT_BATCH.md`](../../tools/performance/LOOP_PILOT_BATCH.md)。
-3. A/A 结果交所有者审阅并冻结阈值后，才可做 A0/A2 对照，见 [`LOOP_CONTROL_COMPARISON.md`](../../tools/performance/LOOP_CONTROL_COMPARISON.md)。该对照目前没有执行入口。
+3. A/A 结果交所有者审阅并冻结阈值后，才可做 A0/A2 对照，见 [`LOOP_CONTROL_COMPARISON.md`](../../tools/performance/LOOP_CONTROL_COMPARISON.md)。执行程序已就绪，但冻结前会拒绝运行。
 
 上一次 A/A（11 月 2 日，一台手机，旧制品）用时约 9.58 分钟，16 对中 6 对差异超过 5%，最大约 +15.56%。因此 5% 级别的差异在这里分辨不出来。已认可的草案阈值为 B01、B02 各自“提升至少 20%”与“回退不超过 10%”，尚未冻结。
 

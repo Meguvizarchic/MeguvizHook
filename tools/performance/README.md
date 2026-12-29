@@ -16,7 +16,7 @@ B10 独立采集和 A/A 配对核验见 [B10 采集入口](B10_COLLECTOR.md)。
 B01–B06 的独立采集和受控 A/A 配对核验见 [循环 pilot 采集入口](LOOP_PILOT_COLLECTOR.md)。
 已登记的同控制 A/A 批次执行与全局边界见 [循环 pilot 批次](LOOP_PILOT_BATCH.md)。
 冻结声明和离线跨控制组比较的前置约束见 [profile 冻结检查](PROFILE_FREEZE_CHECK.md)与
-[loop 比较准备与核验](LOOP_CONTROL_COMPARISON.md)；当前 profile 仍未冻结。
+[loop 比较准备、执行与核验](LOOP_CONTROL_COMPARISON.md)；当前 profile 仍未冻结。
 
 本工具只核对采集者报告的 **B01/B02/B03/B04/B05/B06、A0/A2、101/102 后端** A/A pilot 记录和对应原始日志，
 支持既有无计数模式及显式选择的 correctness-observed 模式。

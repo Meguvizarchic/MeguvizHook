@@ -1,6 +1,7 @@
 # 实验前冻结后的独立 A0/A2 包络对照合同
 
-`loop_control_comparison.py` 仅提供离线 prepare／verify，没有 execute、ADB 或设备启动入口。
+`loop_control_comparison.py` 仅提供离线 prepare／verify，没有 execute、ADB 或设备启动入口；
+设备执行由独立的 `execute_loop_control_comparison.py` 完成，见[执行已准备的对照](#执行已准备的对照)。
 现有全局 `work/performance/performance_profile.json` 仍为 DRAFT_NOT_FROZEN，本工具必须拒绝；
 用户认可的建议数值只是草案，代码不读取提案、不填值、不自动冻结。原同控制 A/A 工具保持不变。
 
@@ -71,6 +72,23 @@ A2 候选，顺序另外明确。每负载 AB／BA 各半；side plan 必须是�
 freeze、profile、inputs 原 PIN、全部 side plan PIN、发布路径和工具源码 PIN。冻结工件、全局
 profile 或工具漂移均拒绝。此步骤不会启动实验，也不授权正式 GATE A/B。
 
+## 执行已准备的对照
+
+```text
+python -B tools/performance/execute_loop_control_comparison.py --root <ROOT>
+  --plan <PLAN_JSON> --plan-sha256 <外部SHA>
+  [--execute --serial <序列号> --preflight <PREFLIGHT_JSON> --preflight-sha256 <外部SHA>
+   --idle-confirmed --scope-confirmed]
+```
+
+不加 `--execute` 时只做离线检查。profile 未冻结时返回 `blocked_not_frozen`，不启动任何进程。预检沿用
+`loop_pilot_batch_preflight` 格式，其中 `batch_sha256` 填对照计划的 SHA；设备、boot 与框架须与 freeze 一致。
+
+执行程序按登记顺序逐侧调用原 collector，每次启动前重新核对计划、工具、freeze 与 profile，并写出 claim 和逐侧 receipt。
+采集失败、停止未确认、目标变化或相对预检升温达到 5°C 时立即停止，不重跑。含零值的样本会保留，由核验器报告 `unresolved`。
+全部完成后生成 evidence 并调用上面的 verify；结果在计划旁的 `comparison-execution/`。它不安装 APK、不设置作用域，也不判断门槛。
+已通过模拟设备测试，尚未在真机上运行。
+
 ## 保存数据后的离线核验
 
 ```text
@@ -84,7 +102,7 @@ claim:PIN,pairs:[{position,sides:{A:<side pins>,B:<side pins>}}]}`。每侧 pins
 raw/session/session_manifest/receipt 七项完整 PIN；原 side plan 从对照 plan 获取。逐侧调用原
 `verify_loop_pilot_pair._side` 重建 raw session，保持 preflight=not_verified，不让 reported_only 升格。
 
-必须有未来独立执行器生成的 `loop_control_comparison_claim`：schema_version、comparison_id、
+必须有独立执行程序生成的 `loop_control_comparison_claim`：schema_version、comparison_id、
 comparison_plan_sha256、freeze_sha256、profile_sha256、created_utc、host_clock_id、
 freeze_checked_monotonic_ns、profile_checked_monotonic_ns、claim_monotonic_ns、no_retry=true。
 逐侧 receipt 为 loop_control_comparison_side_receipt，绑定上述三SHA和claim_sha256、side_plan_sha256、
@@ -97,7 +115,7 @@ plan.created_utc ≤ claim.created_utc；时区统一转换UTC，不能用mtime�
 冻结/profile检查 ≤ claim，前侧 collector_return ≤ 后侧重新检查 ≤ gate ≤ launch < terminal ≤ return。
 原 capture 必须已有 stop 确认，设备/boot/user/UID一致，进程 start ticks 与登记顺序一致。线程 CPU
 时钟仅在本线程内相减，不能跨进程比较绝对值。UTC与receipt仍是生产者声明，不独立证明历史冻结
-先后或认证时钟；本轮未提供真实执行器，无法由此自行启动 A0/A2。
+先后或认证时钟。
 
 每进程点估计为 median((cpu_end−cpu_start)/顶层iterations)，每对报告 A2−A0 和 A2/A0−1 的规范
 精确分数，并按负载取配对效果中位数。全部有符号差、原样本和零值保留；任意零样本使该对及该组
