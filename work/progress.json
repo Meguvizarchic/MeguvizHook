@@ -1,14 +1,14 @@
 {
   "project": "MeguvizHook",
-  "version": "0.1.0-SNAPSHOT",
+  "version": "1.2.3",
   "release_qualified": false,
   "status": "development",
   "maven_central": {
-    "candidate_version": "not_selected",
-    "candidate_status": "current_development_source_not_published",
+    "candidate_version": "1.2.3",
+    "candidate_status": "local_unsigned_candidate_built_not_published",
     "prior_signed_candidate": "does_not_represent_current_source",
-    "namespace_authorization": "prior_1_0_0_publication_exists_current_credentials_not_verified",
-    "upload": "1_0_0_published_current_changes_not_uploaded"
+    "namespace_authorization": "prior_1_0_0_and_1_2_0_publications_exist_current_credentials_not_verified",
+    "upload": "1_0_0_and_1_2_0_published_current_changes_not_uploaded"
   },
   "features": [
     "Java hook API and JVM core",
@@ -19,6 +19,7 @@
     "bounded synchronous diagnostic batching",
     "paired bounded diagnostic compression",
     "optional MeguvizRef resolver bridge and extensible query providers",
+    "optional DexMeguviz scan-and-bind bridge (hook-dex-bridge)",
     "module entry router and explicitly leased lifecycle",
     "opt-in libxposed advanced operations",
     "explicit epoch-bound Ref resolver session",
@@ -42,7 +43,8 @@
     "advanced_framework_operations": "JVM and backend proxy tests only; device runtime not verified",
     "trace_session_and_ref_session": "JVM correctness and synthetic desktop probes; no Binder or ART runtime qualification",
     "durable_delivery": "not provided",
-    "device_performance": "not qualified",
+    "device_functional_cell": "API101 and API102 backends passed 15 checks each on one Android 17 device with an API102 framework, before the later callback fix; native API101 framework not verified",
+    "device_performance": "not qualified; ART dispatch overhead measured on one device without a real framework, see docs/research/device-performance-plan.md",
     "jvm_microbenchmarks": "host JDK 17 x86-64 JMH only; not ART, framework or device evidence",
     "ref_bridge_against_ref_1_1_snapshot": "round 2: 52 of 54 bridge tests pass on Ref 1.1.0-SNAPSHOT; the 2 failures pin Ref 1.0.0 API absence by design"
   },

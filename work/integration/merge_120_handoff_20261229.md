@@ -12,7 +12,7 @@
 - 根 `build.gradle.kts` 合入时保留 `0.1.0-SNAPSHOT`，本轮验证后默认版本改为 `1.2.3`（尚未发布）；`hook-ref-bridge/build.gradle.kts` 保留新写法。
 - 两份 Ref 桥 `.pro` 规则内容不同（中断来源 / raw 与 isCurrent），都要保留。
 - `tools/central` 支持第 8 个模块，并精确校验 Ref/Dex 依赖；15 项测试通过（跳过 1）。
-- 文档与 Skill 已改为 8 模块口径，补齐 Dex 桥、接收端切片、批帧会话、`installAll(onReceipt)`；`docs/HANDOFF.md`、`work/progress.json` 的发布状态已修正。
+- 文档与 Skill 已改为 8 模块口径，补齐 Dex 桥、接收端切片、批帧会话、`installAll(onReceipt)`；`docs/HANDOFF.md` 的发布状态已修正；`work/progress.json` 当时漏改，随 1.2.3 一并更新。
 - `dexmeguviz-android` 移入版本目录；`verify.yml` 增加 `hook-dex-bridge` 单测与 release 构建；`dex-ref-hook-consumer` 的 AGP 对齐到 9.5.3。
 - 8 模块本地候选包（演练版本 1.2.1，未签名、未上传）：120 个文件，`central-consumer` 的 `gradle` / `pom` 模式与 APK 检查通过。
 - `dex-ref-hook-consumer`：以本地演练目录 `build/local-rehearsal-120-20261229`（版本号 1.2.0，仅本地，禁止上传）跑 `gradle` / `pom` 模式，debug、R8 release、lint 通过；core 与 Dex 桥 SHA-256 与本地产物一致。Ref、Dex、BOM 来自 Central。
