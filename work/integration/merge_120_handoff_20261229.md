@@ -109,10 +109,11 @@
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
 - CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。分支 `optimize/post-1.2.0` 首次 `Verify`（`52436997965`）因 JDK 27 的 `[serial]` 警告失败，`60d8114` 修复后 `52438744549` 全部步骤通过，合规检查 `52438748539` 也通过。
-- 真实框架下的 A0/A2 正式对照、原生 101 框架。
+- 真实框架下的 A0/A2 正式对照。
+- 当前 101 后端在原生 API 101 框架上的行为。11 月 1 日在 Vector 2.1（API 101）模拟器上通过过一次，记录为 `work/integration/round26_api101_system_injection_cell.json`（仅本地），但那是旧协议的 7 项检查，期望替换被拒绝，也不含 after、before+after、around 等形状，不能代表现在的后端。已新增 `tools/device-cell/run_emulator_cell.py` 与 `Verify` 的 `framework-cell` 任务来补这一项，结果以远端运行为准。
 
 ## 待办
 
 1. 后续提交推送到 `optimize/post-1.2.0` 后，重新手动触发 `Verify`。
-2. B 层 A/A 已完成（16 对最大差异 1.88%，见 `docs/research/device-performance-plan.md`），但对应旧安装包；冻结前须用 r4 的安装包重测，并补齐安装耗时、冷启动、分位数与资源预算的依据，再由所有者冻结 `GATE-002`。证据在 `work/evidence/local/loop-aa-1.2.3-20261229/`。
+2. 已用 r4 的安装包重测 A/A（16 对最大差异 2.93%）并采集安装耗时（墙钟中位数 2.09 ms），数据见 `docs/research/device-performance-plan.md`，证据在 `work/evidence/local/loop-aa-1.2.3-r4-20261229/`，冻结用摘要为 `work/integration/loop_aa_r4_20261229.json`（均仅本地）。还缺资源占用（B10）；冷启动、分位数与纯回调 CPU 没有采集工具。正式对照须与 A/A 在同一次开机内完成，手机重启过就要重测 A/A。之后由所有者冻结 `GATE-002`。
 3. 推送和发版另行征得同意。

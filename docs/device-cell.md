@@ -22,6 +22,20 @@ check 与 end。失败会产生 fail；没有 start、任一 check 或 end 的�
 `reported_api` 可能来自 API 库的默认常量，不能单独证明运行框架代际；101 backend 在 102 框架上
 成功也不等于原生 101 框架覆盖。
 
+## 远端模拟器
+
+手动触发 `Verify` 时，`framework-cell` 任务在一次性的 API 34 x86_64 模拟器上运行同一组检查：
+
+| 后端 | 框架 | 框架代际 |
+| --- | --- | --- |
+| `backend-libxposed-101` | Vector 2.1 | 原生 API 101 |
+| `backend-libxposed-102` | Vector 2.2 | 原生 API 102 |
+
+`tools/device-cell/run_emulator_cell.py` 下载固定版本的 Magisk 与 Vector，核对 SHA-256 后安装，再启动宿主一次并调用
+`verify_log.py`。除日志协议外，它还要求框架版本与 API 代际相符，且生效的框架 dex 与官方发布包一致。
+脚本会取得 root 并修改系统，因此只在 GitHub Actions 中、且目标是模拟器时才运行，不能用于手机或本地模拟器。
+它是单次功能检查，不是性能数据，也不替代真机。
+
 ## 准备与取证
 
 1. 构建三个 `deviceTest` APK（R8 压缩并使用本地 Android Debug 证书签名，仅用于设备测试）及

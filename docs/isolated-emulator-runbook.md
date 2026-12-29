@@ -33,5 +33,5 @@ userdata 保留。重新启动后必须重新核对 AVD 名称、QEMU 进程、�
 5. 确认框架实际启用及版本后，才运行 `docs/device-cell.md` 的受控 cell。Vector 2.2 上的 101 backend
    即使成功也仅是“101 backend on API102”，不能记为原生 101 框架覆盖。模拟器数据不替代真机 A/A。
 
-单次 Vector 系统注入 API102 Hook cell 已通过；原生 101、真机及性能仍未验证。Magisk 是 live tmpfs
+单次 Vector 系统注入 API102 Hook cell 已通过；本流程不涉及原生 101、真机及性能；远端自动化流程见 `docs/device-cell.md`。Magisk 是 live tmpfs
 安装，冷启动后框架状态须重新检查和安全恢复，不能直接假定可用。

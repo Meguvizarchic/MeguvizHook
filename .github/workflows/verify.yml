@@ -285,3 +285,69 @@ jobs:
             android-runtime-tests/build/reports/androidTests
           if-no-files-found: warn
           retention-days: 14
+
+  # Manual only: the device cell with real interception on native API 101 and API 102 frameworks.
+  # One functional run on an emulator; not performance data and not a substitute for a phone.
+  framework-cell:
+    name: Device cell on native API ${{ matrix.backend }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: ['101', '102']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+
+      - name: Install exact Android SDK packages
+        shell: bash
+        run: sdkmanager "${CI_COMPILE_SDK_PACKAGE}" "build-tools;${CI_BUILD_TOOLS}"
+
+      - name: Build the host and the module
+        shell: bash
+        run: ./gradlew :device-test-host:assembleDeviceTest :device-test-module-${{ matrix.backend }}:assembleDeviceTest --console=plain
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the cell on an emulator with the framework
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          ram-size: 4096M
+          script: python3 tools/device-cell/run_emulator_cell.py --backend ${{ matrix.backend }} --output build/framework-cell
+
+      - name: Keep the logs and the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: framework-cell-api-${{ matrix.backend }}
+          path: |
+            build/framework-cell
+            !build/framework-cell/downloads
+          if-no-files-found: warn
+          retention-days: 14
