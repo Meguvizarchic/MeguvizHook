@@ -9,6 +9,7 @@
 package io.github.jichuo1.meguviz.hook.core;
 
 import java.io.IOException;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -452,11 +453,12 @@ public final class BoundedTraceCompression {
             // The final payload is also the snapshot used by the checksum. Concurrent input
             // mutation during the copy is not atomic, just as with the ordinary clone path.
             ByteBuffer frame = ByteBuffer.allocate(HEADER_BYTES + length).order(ByteOrder.BIG_ENDIAN);
-            frame.position(HEADER_BYTES);
+            // Android API 27 declares position(int) only on Buffer, without the covariant override.
+            ((Buffer) frame).position(HEADER_BYTES);
             frame.put(input, offset, length);
             CRC32 crc = session == null ? new CRC32() : session.crc();
             crc.update(frame.array(), HEADER_BYTES, length);
-            frame.position(0);
+            ((Buffer) frame).position(0);
             frame.putInt(MAGIC).put((byte) VERSION).put((byte) RAW).putShort((short) 0);
             frame.putInt(length).putInt(length).putInt((int) crc.getValue());
             return new Encoding(frame.array(), length, Decision.BELOW_THRESHOLD);

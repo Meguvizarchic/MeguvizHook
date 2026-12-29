@@ -4,9 +4,11 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    // Lower it to check that an older compiler can still read the published Kotlin DSL.
+    val consumerKotlin = providers.gradleProperty("consumerKotlin").orElse("2.5.0").get()
     plugins {
         id("com.android.application") version "9.5.3"
-        id("org.jetbrains.kotlin.jvm") version "2.5.0"
+        id("org.jetbrains.kotlin.jvm") version consumerKotlin
     }
 }
 

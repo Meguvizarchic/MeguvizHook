@@ -16,7 +16,7 @@ abstract class PrepareLegalResources : DefaultTask() {
 }
 
 val legalResources = tasks.register<PrepareLegalResources>("prepareLegalResources") {
-    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("LICENSE-APACHENC"), rootProject.file("NOTICE"))
     moduleName.set(project.name)
     outputDirectory.set(layout.buildDirectory.dir("generated/meguvizLegal"))
 }

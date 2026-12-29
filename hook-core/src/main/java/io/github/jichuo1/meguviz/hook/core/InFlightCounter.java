@@ -155,7 +155,7 @@ final class InFlightCounter extends AtomicInteger {
         return current;
     }
 
-    @SuppressWarnings("deprecation") // threadId() is Java 19+, above this library's Java 8 / Android floor.
+    @SuppressWarnings("deprecation") // threadId() is Java 19+, above this library's Java 17 / Android floor.
     private static int slot() {
         long id = Thread.currentThread().getId();
         // Fibonacci hashing spreads consecutive thread ids (typical of pools) over distinct cells.

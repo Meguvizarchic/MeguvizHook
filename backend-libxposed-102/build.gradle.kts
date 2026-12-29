@@ -16,7 +16,7 @@ abstract class PrepareLegalResources : DefaultTask() {
 }
 
 val legalResources = tasks.register<PrepareLegalResources>("prepareLegalResources") {
-    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("LICENSE-APACHENC"), rootProject.file("NOTICE"))
     moduleName.set(project.name)
     outputDirectory.set(layout.buildDirectory.dir("generated/meguvizLegal"))
 }
@@ -37,7 +37,7 @@ android {
     }
 
     compileOptions {
-        // Same language level as BIL's Android modules; hook-api/hook-core stay at Java 8 bytecode.
+        // Same language level as every published module.
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }

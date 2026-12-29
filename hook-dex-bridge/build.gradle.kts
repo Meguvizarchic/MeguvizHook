@@ -12,7 +12,7 @@ abstract class PrepareDexBridgeLegalResources : DefaultTask() {
 }
 
 val legalResources = tasks.register<PrepareDexBridgeLegalResources>("prepareLegalResources") {
-    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    legalFiles.from(rootProject.file("LICENSE"), rootProject.file("LICENSE-APACHENC"), rootProject.file("NOTICE"))
     outputDirectory.set(layout.buildDirectory.dir("generated/meguvizLegal"))
 }
 

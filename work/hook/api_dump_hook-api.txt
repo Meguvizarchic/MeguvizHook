@@ -27,9 +27,6 @@ public final class io.github.jichuo1.meguviz.hook.api.BackendCapabilities {
   public java.util.Map<io.github.jichuo1.meguviz.hook.api.Capability, io.github.jichuo1.meguviz.hook.api.CapabilityResult> asMap();
 }
 Compiled from "BackendCapabilities.java"
-class io.github.jichuo1.meguviz.hook.api.BackendCapabilities$1 {
-}
-Compiled from "BackendCapabilities.java"
 public final class io.github.jichuo1.meguviz.hook.api.BackendCapabilities$Builder {
   public io.github.jichuo1.meguviz.hook.api.BackendCapabilities$Builder(java.lang.String, io.github.jichuo1.meguviz.hook.api.ChainSemantics);
   public io.github.jichuo1.meguviz.hook.api.BackendCapabilities$Builder declare(io.github.jichuo1.meguviz.hook.api.Capability, io.github.jichuo1.meguviz.hook.api.CapabilityResult);
@@ -207,9 +204,6 @@ public final class io.github.jichuo1.meguviz.hook.api.HookSpec {
   public boolean hasSameSemantics(io.github.jichuo1.meguviz.hook.api.HookSpec);
 }
 Compiled from "HookSpec.java"
-class io.github.jichuo1.meguviz.hook.api.HookSpec$1 {
-}
-Compiled from "HookSpec.java"
 public final class io.github.jichuo1.meguviz.hook.api.HookSpec$Builder {
   public io.github.jichuo1.meguviz.hook.api.HookSpec$Builder(io.github.jichuo1.meguviz.hook.api.HookId, io.github.jichuo1.meguviz.hook.api.HookOwner, io.github.jichuo1.meguviz.hook.api.TargetSpec);
   public io.github.jichuo1.meguviz.hook.api.HookSpec$Builder access(io.github.jichuo1.meguviz.hook.api.ParameterAccess);
@@ -369,9 +363,6 @@ public abstract class io.github.jichuo1.meguviz.hook.api.TargetSpec {
   public final io.github.jichuo1.meguviz.hook.api.MatchPolicy matchPolicy();
   public static io.github.jichuo1.meguviz.hook.api.TargetSpec$MemberTarget ofMember(java.lang.reflect.Executable);
   public static io.github.jichuo1.meguviz.hook.api.TargetSpec$DescriptorTarget$Builder descriptor(io.github.jichuo1.meguviz.hook.api.TargetKind, java.lang.String, java.lang.String);
-}
-Compiled from "TargetSpec.java"
-class io.github.jichuo1.meguviz.hook.api.TargetSpec$1 {
 }
 Compiled from "TargetSpec.java"
 public final class io.github.jichuo1.meguviz.hook.api.TargetSpec$DescriptorTarget extends io.github.jichuo1.meguviz.hook.api.TargetSpec {

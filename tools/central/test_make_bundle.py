@@ -29,6 +29,8 @@ def jar(name, content=b"data"):
         archive.writestr(name, content)
         archive.writestr("META-INF/LICENSE", "test license")
         archive.writestr("META-INF/NOTICE", "test notice")
+        for module in bundle.MODULES:
+            archive.writestr("META-INF/LICENSE-APACHENC-MeguvizHook-" + module, "test license")
     return output.getvalue()
 
 
@@ -241,6 +243,17 @@ class BundleTest(unittest.TestCase):
                 with zipfile.ZipFile(output, "w") as archive:
                     archive.writestr(member, b"example")
                     archive.writestr("META-INF/LICENSE", "test license")
+                    archive.writestr("META-INF/NOTICE", "test notice")
+                path.write_bytes(output.getvalue())
+                with self.assertRaisesRegex(bundle.BundleError, "lacks LICENSE-APACHENC"):
+                    bundle.build(self.staging, self.output, VERSION, "unsigned-preview")
+                self.assertFalse(self.output.exists())
+                path.write_bytes(original)
+                output = io.BytesIO()
+                with zipfile.ZipFile(output, "w") as archive:
+                    archive.writestr(member, b"example")
+                    archive.writestr("META-INF/LICENSE", "test license")
+                    archive.writestr("META-INF/LICENSE-APACHENC-MeguvizHook-hook-api", "test license")
                 path.write_bytes(output.getvalue())
                 with self.assertRaisesRegex(bundle.BundleError, "lacks NOTICE"):
                     bundle.build(self.staging, self.output, VERSION, "unsigned-preview")

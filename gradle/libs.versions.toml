@@ -13,11 +13,14 @@ meguviz-ref-legacy = "1.0.0"
 dexmeguviz = "1.2.0"
 jmh = "1.37"
 jol = "0.17"
+animalsniffer = "2.0.1"
+gummybears = "0.17.0"
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer" }
 
 [libraries]
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }

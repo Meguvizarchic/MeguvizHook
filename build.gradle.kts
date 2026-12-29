@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.animalsniffer) apply false
 }
 
 subprojects {
@@ -19,14 +20,15 @@ configure(listOf(project(":hook-api"), project(":hook-core"), project(":hook-dsl
     apply(plugin = "java-library")
 
     extensions.configure<JavaPluginExtension> {
-        // Java 8 bytecode keeps the core consumable from Android minSdk 27 without desugaring flags.
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        // Same level as the backends and bridges. D8 handles it for Android minSdk 27.
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
         withSourcesJar()
     }
 
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
+        options.release.set(17)
         options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-options", "-Werror"))
     }
 
@@ -34,6 +36,22 @@ configure(listOf(project(":hook-api"), project(":hook-core"), project(":hook-dsl
         testLogging {
             events("passed", "failed", "skipped")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
+}
+
+// These modules compile against the JDK but run on Android: reject calls that API 27 lacks and D8 cannot backport.
+val androidApiSignature = "com.toasttab.android:gummy-bears-api-27:${libs.versions.gummybears.get()}@signature"
+listOf(":hook-api", ":hook-core", ":hook-dsl", ":hook-testing", ":hook-ref-bridge").forEach { path ->
+    project(path) {
+        plugins.withId("java") {
+            apply(plugin = "ru.vyarus.animalsniffer")
+            dependencies.add("signature", androidApiSignature)
+            extensions.configure<ru.vyarus.gradle.plugin.animalsniffer.AnimalSnifferExtension> {
+                sourceSets = listOf(project(path).extensions.getByType<SourceSetContainer>()["main"])
+                // invokeExact is signature-polymorphic: call sites never match the declared descriptor.
+                if (path == ":hook-ref-bridge") ignore("java.lang.invoke.MethodHandle")
+            }
         }
     }
 }

@@ -13,9 +13,6 @@ public final class io.github.jichuo1.meguviz.hook.testing.ContractOracle {
   public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundWithoutOutcome();
 }
 Compiled from "ContractOracle.java"
-class io.github.jichuo1.meguviz.hook.testing.ContractOracle$1 {
-}
-Compiled from "ContractOracle.java"
 public final class io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation {
   public int originalCalls();
   public io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome outcome();

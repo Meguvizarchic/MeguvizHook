@@ -26,12 +26,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out source
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
 
       - name: Set up Java
-        uses: actions/setup-java@v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '27'
@@ -39,7 +39,7 @@ jobs:
           cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4.0.4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: '16111833'
           packages: platform-tools
@@ -79,6 +79,10 @@ jobs:
       - name: Check public API surfaces
         shell: bash
         run: ./gradlew apiCheck --console=plain
+
+      - name: Check JVM modules against Android API 27
+        shell: bash
+        run: ./gradlew animalsnifferMain --console=plain
 
       - name: Check device-cell log verification
         shell: bash
@@ -145,3 +149,69 @@ jobs:
               printf '%s\n' "$deps" | bash tools/ci/check_runtime_dependencies.sh "$module" "$configuration"
             done
           done
+
+  # Manual only: builds unsigned artifacts under a placeholder version and consumes them. Never signs or uploads.
+  central-preview:
+    name: Unsigned Central preview and consumers
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PREVIEW_VERSION: '0.0.0'
+      STAGING: build/central-staging-preview
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+
+      - name: Install exact Android SDK packages
+        shell: bash
+        run: sdkmanager "${CI_COMPILE_SDK_PACKAGE}" "build-tools;${CI_BUILD_TOOLS}"
+
+      - name: Publish unsigned artifacts to a local directory
+        shell: bash
+        run: |
+          tasks=()
+          for module in hook-api hook-core hook-dsl hook-testing hook-ref-bridge hook-dex-bridge backend-libxposed-101 backend-libxposed-102; do
+            tasks+=(":${module}:publishMavenPublicationToCentralStagingRepository")
+          done
+          ./gradlew "${tasks[@]}" -PsignPublications=false -PmavenVersion="$PREVIEW_VERSION" \
+            -PcentralStagingDir="$STAGING" --console=plain
+
+      - name: Check the unsigned bundle
+        shell: bash
+        run: |
+          python3 tools/central/make_bundle.py --staging "$STAGING" --version "$PREVIEW_VERSION" \
+            --mode unsigned-preview --output build/central-unsigned-preview.zip
+
+      - name: Build independent consumers
+        shell: bash
+        run: |
+          for mode in gradle pom; do
+            ./gradlew -p verification/central-consumer clean verifyCandidate \
+              -PcentralRepo="file://${GITHUB_WORKSPACE}/${STAGING}" -PcentralVersion="$PREVIEW_VERSION" \
+              -PmetadataMode="$mode" --no-build-cache --console=plain
+            python3 verification/central-consumer/verify_apks.py
+          done
+
+      - name: Consume the Kotlin DSL with the oldest supported compiler
+        shell: bash
+        run: |
+          ./gradlew -p verification/central-consumer :jvm:clean :jvm:run \
+            -PcentralRepo="file://${GITHUB_WORKSPACE}/${STAGING}" -PcentralVersion="$PREVIEW_VERSION" \
+            -PconsumerKotlin=2.3.21 --no-build-cache --console=plain

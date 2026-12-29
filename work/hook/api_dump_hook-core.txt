@@ -11,9 +11,6 @@ public final class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport {
   public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter slicedBatchReceiver(io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$SlicedBatchWriter, int, int);
 }
 Compiled from "BatchTraceTransport.java"
-class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$1 {
-}
-Compiled from "BatchTraceTransport.java"
 public interface io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter {
   public abstract void writeBatch(java.util.List<byte[]>) throws java.lang.Exception;
 }
@@ -74,9 +71,6 @@ public final class io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression {
   public io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter encodingWriter(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter);
   public io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport batchSender(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter, boolean, int, int, int);
   public io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter decodingWriter(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter);
-}
-Compiled from "BoundedTraceCompression.java"
-class io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression$1 {
 }
 Compiled from "BoundedTraceCompression.java"
 public final class io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression$Algorithm extends java.lang.Enum<io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression$Algorithm> {
@@ -148,9 +142,6 @@ public final class io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker 
   public int deliver(io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$Transport, int) throws java.lang.Exception;
   public int deliverBatch(io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport, int) throws java.lang.Exception;
   public io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchAttempt tryDeliverBatch(io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport, int) throws java.lang.Exception;
-}
-Compiled from "CallbackExceptionTracker.java"
-class io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$1 {
 }
 Compiled from "CallbackExceptionTracker.java"
 public final class io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchAttempt {
@@ -238,9 +229,6 @@ final class io.github.jichuo1.meguviz.hook.core.CoreRegistration implements io.g
   public io.github.jichuo1.meguviz.hook.api.CloseReport close();
 }
 Compiled from "CoreRegistration.java"
-class io.github.jichuo1.meguviz.hook.core.CoreRegistration$1 {
-}
-Compiled from "CoreRegistration.java"
 final class io.github.jichuo1.meguviz.hook.core.CoreRegistration$ConditionalPlanChannel implements io.github.jichuo1.meguviz.hook.core.ConditionalDispatchChannel {
   public int argumentIndex();
   public boolean tryEnter();
@@ -309,9 +297,6 @@ public interface io.github.jichuo1.meguviz.hook.core.DirectAfterDispatchChannel 
   public abstract java.lang.Object dispatchDirect(io.github.jichuo1.meguviz.hook.core.spi.BackendInvocation) throws java.lang.Throwable;
   public static java.lang.Object escape(java.lang.Object);
   public static java.lang.Object unescape(java.lang.Object);
-}
-Compiled from "DirectAfterDispatchChannel.java"
-class io.github.jichuo1.meguviz.hook.core.DirectAfterDispatchChannel$1 {
 }
 Compiled from "DirectAfterDispatchChannel.java"
 public final class io.github.jichuo1.meguviz.hook.core.DirectAfterDispatchChannel$Escaped {
@@ -517,9 +502,6 @@ public final class io.github.jichuo1.meguviz.hook.core.ModuleEntryRouter {
   public java.util.List<io.github.jichuo1.meguviz.hook.core.ModuleEntryRouter$Result> detachContexts();
 }
 Compiled from "ModuleEntryRouter.java"
-class io.github.jichuo1.meguviz.hook.core.ModuleEntryRouter$1 {
-}
-Compiled from "ModuleEntryRouter.java"
 public interface io.github.jichuo1.meguviz.hook.core.ModuleEntryRouter$BackendFactory {
   public abstract io.github.jichuo1.meguviz.hook.core.spi.HookBackend create(io.github.jichuo1.meguviz.hook.core.ModuleEntryRouter$EntryInfo) throws java.lang.Exception;
 }
@@ -580,9 +562,6 @@ public final class io.github.jichuo1.meguviz.hook.core.ModuleLifecycle {
   public synchronized io.github.jichuo1.meguviz.hook.core.ModuleLifecycle$State state();
   public synchronized int inFlight();
   public io.github.jichuo1.meguviz.hook.core.ModuleLifecycle$CleanupReport tryCleanup();
-}
-Compiled from "ModuleLifecycle.java"
-class io.github.jichuo1.meguviz.hook.core.ModuleLifecycle$1 {
 }
 Compiled from "ModuleLifecycle.java"
 public final class io.github.jichuo1.meguviz.hook.core.ModuleLifecycle$CleanupReport {
@@ -649,9 +628,6 @@ public final class io.github.jichuo1.meguviz.hook.core.TraceBatchDispatcher {
   public static io.github.jichuo1.meguviz.hook.core.TraceBatchDispatcher$Attempt submit(java.util.concurrent.Executor, io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker, io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport, int);
 }
 Compiled from "TraceBatchDispatcher.java"
-class io.github.jichuo1.meguviz.hook.core.TraceBatchDispatcher$1 {
-}
-Compiled from "TraceBatchDispatcher.java"
 public final class io.github.jichuo1.meguviz.hook.core.TraceBatchDispatcher$Attempt implements java.util.concurrent.Future<io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchAttempt> {
   public java.lang.Throwable submissionFailure();
   public boolean cancel(boolean);
@@ -692,9 +668,6 @@ public final class io.github.jichuo1.meguviz.hook.core.TraceBatchPoller implemen
   public synchronized io.github.jichuo1.meguviz.hook.core.TraceBatchPoller$DeliveryProgress progress();
   public io.github.jichuo1.meguviz.hook.core.TraceBatchPoller$ScheduleObservation scheduleObservation();
   public void close();
-}
-Compiled from "TraceBatchPoller.java"
-class io.github.jichuo1.meguviz.hook.core.TraceBatchPoller$1 {
 }
 Compiled from "TraceBatchPoller.java"
 public interface io.github.jichuo1.meguviz.hook.core.TraceBatchPoller$Clock {
@@ -791,9 +764,6 @@ public final class io.github.jichuo1.meguviz.hook.core.advanced.ManagedInitializ
   public static io.github.jichuo1.meguviz.hook.core.advanced.ManagedInitializerRegistration install(java.lang.Class<?>, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$ClassInitializerCallback, io.github.jichuo1.meguviz.hook.core.advanced.ManagedInitializerRegistration$Installer);
   public int inFlight();
   public synchronized io.github.jichuo1.meguviz.hook.api.CloseReport close();
-}
-Compiled from "ManagedInitializerRegistration.java"
-class io.github.jichuo1.meguviz.hook.core.advanced.ManagedInitializerRegistration$1 {
 }
 Compiled from "ManagedInitializerRegistration.java"
 public interface io.github.jichuo1.meguviz.hook.core.advanced.ManagedInitializerRegistration$Continuation {

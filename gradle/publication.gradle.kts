@@ -26,6 +26,10 @@ configure(publishableProjects.map { project(":$it") }) {
             into("META-INF")
             rename { "LICENSE-MeguvizHook-$moduleName" }
         }
+        from(rootProject.file("LICENSE-APACHENC")) {
+            into("META-INF")
+            rename { "LICENSE-APACHENC-MeguvizHook-$moduleName" }
+        }
         from(rootProject.file("NOTICE")) {
             into("META-INF")
             rename { "NOTICE-MeguvizHook-$moduleName" }

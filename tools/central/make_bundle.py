@@ -211,6 +211,8 @@ def verify_archive(data, role, artifact):
                                 "META-INF/NOTICE-MEGUVIZHOOK-" + artifact.upper())
                 if not any(n in license_files for n in license_names):
                     fail(role + " artifact lacks LICENSE: " + artifact)
+                if "META-INF/LICENSE-APACHENC-MEGUVIZHOOK-" + artifact.upper() not in license_files:
+                    fail(role + " artifact lacks LICENSE-APACHENC: " + artifact)
                 if not any(n in license_files for n in notice_names):
                     fail(role + " artifact lacks NOTICE: " + artifact)
             if role == "jar" and not any(n.endswith(".class") for n in names):
