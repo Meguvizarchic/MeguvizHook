@@ -69,15 +69,14 @@ public final class RefBridgeBatchProbe {
         MemberResolver resolver = session == null ? new MeguvizRefMemberResolver() : session;
         ThreadMXBean bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         bean.setThreadAllocatedMemoryEnabled(true);
-        long thread = Thread.currentThread().getId();
         try {
             for (int warm = 0; warm < 400; warm++) sink = batch(resolver, targets);
             for (int round = 0; round < 7; round++) {
-                long allocated = bean.getThreadAllocatedBytes(thread), started = System.nanoTime();
+                long allocated = bean.getCurrentThreadAllocatedBytes(), started = System.nanoTime();
                 int checksum = 0;
                 for (int operation = 0; operation < 200; operation++) checksum += batch(resolver, targets);
                 long elapsed = System.nanoTime() - started;
-                long bytes = bean.getThreadAllocatedBytes(thread) - allocated;
+                long bytes = bean.getCurrentThreadAllocatedBytes() - allocated;
                 sink = checksum;
                 System.out.println("{\"mode\":\"" + mode + "\",\"round\":" + round
                         + ",\"targets\":" + targets.size() + ",\"operations\":200,\"ns_per_batch\":" + elapsed / 200.0

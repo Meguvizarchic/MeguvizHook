@@ -14,14 +14,18 @@ import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt;
 public final class HookInstallException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
-    private final RegistrationReceipt receipt;
+    // The receipt is not Serializable; keep serializing the exception itself possible.
+    private final transient RegistrationReceipt receipt;
 
     HookInstallException(RegistrationReceipt receipt) {
         super("Required hook " + receipt.id() + " returned " + receipt.status());
         this.receipt = receipt;
     }
 
-    /** The original receipt, including any partial registration and per-target outcomes. */
+    /**
+     * The original receipt, including any partial registration and per-target outcomes, or null
+     * after this exception has been deserialized.
+     */
     public RegistrationReceipt receipt() {
         return receipt;
     }
