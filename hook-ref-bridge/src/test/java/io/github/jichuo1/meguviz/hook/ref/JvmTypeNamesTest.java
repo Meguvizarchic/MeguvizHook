@@ -38,7 +38,8 @@ public class JvmTypeNamesTest {
         };
         for (Class<?> base : bases) {
             types.add(base);
-            if (base == void.class || base.isHidden()) continue;
+            // The JVM makes lambda classes hidden; Class.isHidden() itself is missing on Android.
+            if (base == void.class || base == lambda.getClass()) continue;
             Class<?> array = base;
             for (int dimension = 0; dimension < 3; dimension++) {
                 array = Array.newInstance(array, 0).getClass();

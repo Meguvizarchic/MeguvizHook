@@ -215,3 +215,73 @@ jobs:
           ./gradlew -p verification/central-consumer :jvm:clean :jvm:run \
             -PcentralRepo="file://${GITHUB_WORKSPACE}/${STAGING}" -PcentralVersion="$PREVIEW_VERSION" \
             -PconsumerKotlin=2.3.21 --no-build-cache --console=plain
+
+  # Manual only: the shared contract tests on ART. There is no Xposed framework here, so this covers
+  # runtime compatibility down to the minimum API level, not real interception or performance.
+  android-runtime:
+    name: Contract tests on Android API ${{ matrix.api-level }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [27, 36]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+
+      - name: Install exact Android SDK packages
+        shell: bash
+        run: sdkmanager "${CI_COMPILE_SDK_PACKAGE}" "build-tools;${CI_BUILD_TOOLS}"
+
+      - name: Build the test APK
+        shell: bash
+        run: ./gradlew :android-runtime-tests:assembleDebugAndroidTest --console=plain
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the tests on an emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: default
+          arch: x86_64
+          script: ./gradlew :android-runtime-tests:connectedDebugAndroidTest --console=plain
+
+      - name: Check that every expected test ran
+        if: always()
+        shell: bash
+        run: python3 tools/ci/check_android_runtime_tests.py android-runtime-tests/build/outputs/androidTest-results
+
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-runtime-api-${{ matrix.api-level }}
+          path: |
+            android-runtime-tests/build/outputs/androidTest-results
+            android-runtime-tests/build/reports/androidTests
+          if-no-files-found: warn
+          retention-days: 14

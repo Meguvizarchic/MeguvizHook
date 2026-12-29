@@ -26,6 +26,8 @@ include(":hook-ref-bridge")
 include(":hook-dex-bridge")
 // JVM microbenchmarks only; not published and not device evidence.
 include(":benchmark-jvm")
+// Existing contract tests on an Android runtime; test-only, not published.
+include(":android-runtime-tests")
 include(":sample-java-contracts")
 include(":sample-kotlin-contracts")
 include(":backend-libxposed-101")

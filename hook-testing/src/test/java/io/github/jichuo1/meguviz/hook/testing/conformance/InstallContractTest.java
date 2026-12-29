@@ -431,8 +431,8 @@ public class InstallContractTest {
     @Test
     public void sameClassNameInDifferentLoadersBindsDifferentMembers() throws Exception {
         byte[] bytes = readClassBytes(Fixtures.class);
-        ClassLoader firstLoader = new DefiningLoader("CopyLoader", bytes);
-        ClassLoader secondLoader = new DefiningLoader("CopyLoader", bytes);
+        ClassLoader firstLoader = new DefiningLoader(bytes);
+        ClassLoader secondLoader = new DefiningLoader(bytes);
         Class<?> first = Class.forName(Fixtures.class.getName(), false, firstLoader);
         Class<?> second = Class.forName(Fixtures.class.getName(), false, secondLoader);
         assertEquals(first.getName(), second.getName());
@@ -572,8 +572,8 @@ public class InstallContractTest {
     private static final class DefiningLoader extends ClassLoader {
         private final byte[] bytes;
 
-        private DefiningLoader(String name, byte[] bytes) {
-            super(name, Fixtures.class.getClassLoader());
+        private DefiningLoader(byte[] bytes) {
+            super(Fixtures.class.getClassLoader());
             this.bytes = bytes;
         }
 
