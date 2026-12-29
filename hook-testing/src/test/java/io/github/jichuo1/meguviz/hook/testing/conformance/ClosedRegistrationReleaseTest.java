@@ -153,7 +153,8 @@ public final class ClosedRegistrationReleaseTest {
             WeakReference<BeforeCallback> callback = installAndClose(environment);
             TestSupport.installOrFail(environment, spec("release.next"));
             for (int i = 0; i < 100 && !cleared(callback); i++) {
-                System.gc();
+                // Not System.gc(): Android 8.1 skips it unless finalization has just run.
+                Runtime.getRuntime().gc();
                 Thread.sleep(10);
             }
             assertTrue("the closed registration is still reachable", cleared(callback));
