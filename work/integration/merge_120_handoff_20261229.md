@@ -63,7 +63,7 @@
 - 首次推送后的修复（`60d8114`）：`HookInstallException` 的回执字段改为 `transient`，反序列化后 `receipt()` 返回 `null`；`RefBridgeBatchProbe` 不再调用新版 JDK 中已过时的 `Thread.getId()`。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1103 项测试，无失败、无跳过；JDK 17 上 `hook-core`、`hook-ref-bridge`、`legacyRefTest`、`apiCheck` 通过。
 - 类型化回调修复（`11d6ac8`）：`TypedCallbacks` 只在失败时加载报错文案，`InvocationFrame` 两处空值检查同样处理，异常类型与文字不变。真机前台混跑中裸 SDK 写参数由 146.3 降到 48.2 ns，BIL 适配层默认 `before` 只读参数由 203.1 降到 76.4 ns，数据与限制见 `docs/research/hotpath-round-3.md` 第 5 节。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1105 项测试，无失败、无跳过；JDK 17 上受影响模块与 `apiCheck` 通过；远端 `Verify` `52445967555`（JDK 27）全部步骤通过。
 
-- `InvocationArguments.copyOf` 同样改为只在空参数时加载报错文案，异常类型与文字不变，新增 1 项测试；受影响模块共 771 项测试与 `apiCheck` 通过。BIL 没有使用该方法。Kotlin DSL 的 `argumentOrNull` 也会加载参数名，但那是编译器生成的空值检查，去掉须关闭整个模块的检查，因此不改。
+- `InvocationArguments.copyOf` 同样改为只在空参数时加载报错文案，异常类型与文字不变，新增 1 项测试；受影响模块共 771 项测试与 `apiCheck` 通过，远端 `Verify` `52451245866`（`d0f38e4`，JDK 27）全部步骤通过。BIL 没有使用该方法。Kotlin DSL 的 `argumentOrNull` 也会加载参数名，但那是编译器生成的空值检查，去掉须关闭整个模块的检查，因此不改。
 
 - 契约样例：`:sample-java-contracts:run`、`:sample-kotlin-contracts:run` 通过；`tools/ci/test_runtime_dependencies.sh` 通过。
 - Python 工具测试：`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/device-cell` 20 项、`tools/performance` 348 项，均通过。
@@ -74,10 +74,11 @@
 - 候选包（未签名、未上传）：`build/central-candidate-wave3-20261229`（1.2.1）与 `build/local-rehearsal-wave3-20261229`（1.2.0，仅本地，禁止上传）。`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式均通过，APK 均为当次生成。日志在 `work/evidence/local/wave3-20261229/`。
 
 - 1.2.3 候选包（未签名、未上传）：`build/central-candidate-1.2.3-20261229`，版本来自新的默认值。`central-consumer` 的 `gradle` / `pom` 模式通过。`dex-ref-hook-consumer` 固定使用 `meguviz-bom:1.2.0`，因此用同一源码的本地演练包 `build/local-rehearsal-1.2.3src-20261229`（版本号 1.2.0，禁止上传）验证，两种模式通过；两份包 8 个模块的 class 逐个一致。上面的 wave3 候选包早于后续修复，不再使用。日志在 `work/evidence/local/release-1.2.3-20261229/`。
+- `copyOf` 改动（`80a9f75`）之后重新生成的候选包为 `build/central-candidate-1.2.3-r2-20261229`，取代上一条中的候选包；演练包为 `build/local-rehearsal-1.2.3src-r2-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过，两份包 8 个模块的 class 逐个一致。日志在 `work/evidence/local/release-1.2.3-r2-20261229/`。
 - 发布 1.2.3 前须处理 BOM：已发布的 `meguviz-bom:1.2.0` 仍管理 1.2.0，候选包中没有 BOM。
 
 - 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
-- 真机性能方案与 A 层结果：`docs/research/device-performance-plan.md`。`release`、前台 `mixed` 与前台 `debug` 均已完成。测试应用改为前台显示：无界面进程会被系统冻结，此前 `debug` 停住即因此，不是 SDK 死锁。debug 包中 BIL 适配层比 DIRECT 多约 0.85～1.47 µs，release 混跑约 0.05～0.08 µs；BIL 注释里 DIRECT 的 956 ns 没有重现。长轮次后段仍会变慢，原因未查明。
+- 真机性能方案与 A 层结果：`docs/research/device-performance-plan.md`。`release`、前台 `mixed` 与前台 `debug` 均已完成。测试应用改为前台显示：无界面进程会被系统冻结，此前 `debug` 停住即因此，不是 SDK 死锁。debug 包中 BIL 适配层比 DIRECT 多约 0.85～1.47 µs，release 混跑约 0.05～0.08 µs；BIL 注释里 DIRECT 的 956 ns 没有重现。长轮次后段变慢已查明是 CPU 降频（3648 → 2438 MHz），不经过 SDK 的 DIRECT 同样变慢，不是 SDK 退化。
 
 复核后不改：
 
@@ -90,7 +91,7 @@
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
 - CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。分支 `optimize/post-1.2.0` 首次 `Verify`（`52436997965`）因 JDK 27 的 `[serial]` 警告失败，`60d8114` 修复后 `52438744549` 全部步骤通过，合规检查 `52438748539` 也通过。
-- 真实框架下的 A0/A2 正式对照、原生 101 框架、长轮次变慢的原因。
+- 真实框架下的 A0/A2 正式对照、原生 101 框架。
 
 ## 待办
 
