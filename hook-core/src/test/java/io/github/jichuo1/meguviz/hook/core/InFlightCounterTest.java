@@ -241,6 +241,9 @@ public class InFlightCounterTest {
     @Test public void stackOverflowAroundTheFirstInflationLeaksNoLease() throws Throwable {
         for (boolean pending : new boolean[]{false, true}) {
             for (int trial = 0; trial < 40; trial++) {
+                // Android 8.1 does not collect while it handles a stack overflow, and each error
+                // carries a large trace, so the garbage of earlier trials must be gone by now.
+                System.gc();
                 InFlightCounter counter = new InFlightCounter();
                 int outer = counter.enter();
                 if (pending) {

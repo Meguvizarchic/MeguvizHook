@@ -152,12 +152,17 @@ public final class ClosedRegistrationReleaseTest {
         try (HookEnvironment environment = HookEnvironment.create(new Backend())) {
             WeakReference<BeforeCallback> callback = installAndClose(environment);
             TestSupport.installOrFail(environment, spec("release.next"));
-            for (int i = 0; i < 100 && callback.get() != null; i++) {
+            for (int i = 0; i < 100 && !cleared(callback); i++) {
                 System.gc();
                 Thread.sleep(10);
             }
-            assertNull("the closed registration is still reachable", callback.get());
+            assertTrue("the closed registration is still reachable", cleared(callback));
         }
+    }
+
+    /** Own frame: ART may treat a referent left in the waiting loop's registers as a root. */
+    private static boolean cleared(WeakReference<?> reference) {
+        return reference.get() == null;
     }
 
     private static WeakReference<BeforeCallback> installAndClose(HookEnvironment environment) {
