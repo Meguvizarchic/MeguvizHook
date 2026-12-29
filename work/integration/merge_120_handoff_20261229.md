@@ -66,6 +66,7 @@
 - 契约样例：`:sample-java-contracts:run`、`:sample-kotlin-contracts:run` 通过；`tools/ci/test_runtime_dependencies.sh` 通过。
 - Python 工具测试：`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/device-cell` 20 项、`tools/performance` 348 项，均通过。
 - 真机复测（含以上修改，PMA110，Android 17，LSPosed 2.2.2 / API 102）：两后端各 15 项 check 通过，核验退出码 0，测试包已卸载，其他模块状态不变。102 run `669ede86-d14c-417b-8eaf-9536ad2f9dbc`，101 run `d2c4a70c-ed73-4db0-8e77-1feebf2de34f`。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。证据在 `work/evidence/local/device-20261229-PMA110-cell-v3/`，脚本为 `run_cell_wave3.ps1`。
+- 1.2.3 真机复测（源码 `285d607`，含类型化回调修复，同一设备与框架）：两后端各 15 项 check 通过，核验退出码 0，测试包已卸载，其他模块状态不变。102 run `9b997478-4468-4cb7-8944-d132577b8604`，101 run `c8899fcb-bb32-42b3-906f-adfe55a02427`。同样不等于原生 101 框架覆盖。证据在 `work/evidence/local/device-20261229-PMA110-cell-1.2.3/`。
 
 - 类型检查：新增 `PrimitiveTypeMatrixTest`，覆盖 8 种基本类型在常量替换、提前结果、参数写入、after 结果四条路径上的错配；三处检查各放宽一次，均有用例失败。
 - 候选包（未签名、未上传）：`build/central-candidate-wave3-20261229`（1.2.1）与 `build/local-rehearsal-wave3-20261229`（1.2.0，仅本地，禁止上传）。`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式均通过，APK 均为当次生成。日志在 `work/evidence/local/wave3-20261229/`。
