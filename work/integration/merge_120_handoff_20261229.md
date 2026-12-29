@@ -1,10 +1,10 @@
 # 1.2.0 合入 main 工作区：进度交接（2026-12-29）
 
-未提交、未推送。release 工作区只读，未改动。真机做过两轮功能 cell，见下文；两轮都早于“六部审查后的修改”一节。
+已提交到分支 `optimize/post-1.2.0` 并只推送到 GitHub；`main` 未改，未发版。release 工作区只读，未改动。真机做过两轮功能 cell，见下文；两轮都早于“六部审查后的修改”一节。
 
 ## 已完成
 
-- BIL 依赖对齐：见 `bil_dependency_alignment_20261229.json`。CI 的 JDK 27 未验证。
+- BIL 依赖对齐：见 `bil_dependency_alignment_20261229.json`。CI 的 JDK 27 已由 `Verify` run `52438744549`（`60d8114`）验证通过。
 - B08：40 ms 测试时限在高负载下过短；只改两份 `B08RunnerTest`。同样负载下改前 3/3 失败，改后 3/3 通过。
 - 1.2.0 合入：新增 38、自动合并 16、采用 release 8、`RefWaiterPolicyEvidenceTest` 采用 release 版并保留许可证头；共补 25 个许可证头。
 - 合入前备份：`work/evidence/local/merge-120-20261229/main-before-merge.patch`（不含未跟踪文件）。
@@ -21,7 +21,7 @@
 ## 已采用的优化：`InvocationFrame` 与 after 结果
 
 - frame 64 → 56 字节；after 结果存入 frame，`ResultSlot`（32 字节）改为仅单 after 使用的 `ResultView`（16 字节）。
-- JMH（宿主 JDK 17）：带 after 的形状更快，单 before 基本持平，6 轮复测未重现回退；数据见 `docs/research/hotpath-round-3.md`。ART 未测。
+- JMH（宿主 JDK 17）：带 after 的形状更快，单 before 基本持平，6 轮复测未重现回退；数据见 `docs/research/hotpath-round-3.md`。ART 上只有部分形状得到结论，见 `docs/research/device-performance-plan.md`。
 - `work/hook/api_dump_hook-core.txt` 已更新，仅包内可见的 `ResultSlot` 换成 `ResultView`。
 - 新增测试 `earlyOutcomeSetByCastingInAnAfterCallbackDoesNotChangeTheResult`，改前基线同样通过。
 - 单测通过：`hook-core`、`hook-testing`、`hook-dsl`、`hook-ref-bridge`、两代 backend。
@@ -56,10 +56,12 @@
 - 安装与关闭：Ref 批次打开失败、批次关闭失败漏报、致命关闭先移除已恢复注册；`TargetSpec.parameters` 拒绝 `null` 元素；两后端前置拒绝抽象方法与 `Constructor.newInstance`。
 - 解析器返回 `null` 或含 `null` 成员时，`install` / `installAll` / `replace` 返回 `FAILED`，不再抛空指针，也不影响同批其他 Hook。行为变化：`FIRST` 策略下 `[成员, null]` 以前能装上，现在失败，与 `prepareConcurrently` 的 `INVALID_RESULT` 一致。还原检查后两个新用例均失败。
 - 新增 API：`CallbackExceptionTracker.beforeArgs`、`beforeMutableArgs`、`afterArgs`。`hook-core` 基线只多这三行。
-- 门禁：`apiCheck` 覆盖全部 8 个模块；新增 `tools/ci/test_repository_consistency.py`；`verify.yml` 增加缓存与三类检查，尚未在远端运行。
+- 门禁：`apiCheck` 覆盖全部 8 个模块；新增 `tools/ci/test_repository_consistency.py`；`verify.yml` 增加缓存与三类检查，已在远端 run `52438744549` 全部通过。
 - 构建清理：删去未用仓库与依赖，`jol-core` 移入版本目录。
 - 文档：修正接入指南中写反的轮询间隔与最大等待；两个样例去掉多余的 `access(READ_ARGS)`。
 - 本地验证：`test`、`legacyRefTest`、`apiCheck`、`lint`、`assembleRelease`、`assembleDeviceTest` 通过，测试报告共 1100 项，无失败、无跳过。
+- 首次推送后的修复（`60d8114`）：`HookInstallException` 的回执字段改为 `transient`，反序列化后 `receipt()` 返回 `null`；`RefBridgeBatchProbe` 不再调用新版 JDK 中已过时的 `Thread.getId()`。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1103 项测试，无失败、无跳过；JDK 17 上 `hook-core`、`hook-ref-bridge`、`legacyRefTest`、`apiCheck` 通过。
+- 类型化回调修复（`11d6ac8`）：`TypedCallbacks` 只在失败时加载报错文案，`InvocationFrame` 两处空值检查同样处理，异常类型与文字不变。真机前台混跑中裸 SDK 写参数由 146.3 降到 48.2 ns，BIL 适配层默认 `before` 只读参数由 203.1 降到 76.4 ns，数据与限制见 `docs/research/hotpath-round-3.md` 第 5 节。JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1105 项测试，无失败、无跳过；JDK 17 上受影响模块与 `apiCheck` 通过；远端 `Verify` `52445967555`（JDK 27）全部步骤通过。
 
 - 契约样例：`:sample-java-contracts:run`、`:sample-kotlin-contracts:run` 通过；`tools/ci/test_runtime_dependencies.sh` 通过。
 - Python 工具测试：`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/device-cell` 20 项、`tools/performance` 348 项，均通过。
@@ -69,7 +71,7 @@
 - 候选包（未签名、未上传）：`build/central-candidate-wave3-20261229`（1.2.1）与 `build/local-rehearsal-wave3-20261229`（1.2.0，仅本地，禁止上传）。`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式均通过，APK 均为当次生成。日志在 `work/evidence/local/wave3-20261229/`。
 
 - 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
-- 真机性能方案草案：`docs/research/device-performance-plan.md`，未执行。BIL 记录的 956 / 2673 ns 含其适配层，且很可能测自 debug 包（BIL 未设 `testBuildType`，当次构建类型无记录），待 release 形态复测。
+- 真机性能方案与 A 层结果：`docs/research/device-performance-plan.md`。`release`、前台 `mixed` 与前台 `debug` 均已完成。测试应用改为前台显示：无界面进程会被系统冻结，此前 `debug` 停住即因此，不是 SDK 死锁。debug 包中 BIL 适配层比 DIRECT 多约 0.85～1.47 µs，release 混跑约 0.05～0.08 µs；BIL 注释里 DIRECT 的 956 ns 没有重现。长轮次后段仍会变慢，原因未查明。
 
 复核后不改：
 
@@ -81,11 +83,11 @@
 ## 未验证
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
-- CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。当前工作区未推送，尚无对应的 CI 结果。
-- 真机性能（A/A、ART 分配与时延）、原生 101 框架。
+- CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。分支 `optimize/post-1.2.0` 首次 `Verify`（`52436997965`）因 JDK 27 的 `[serial]` 警告失败，`60d8114` 修复后 `52438744549` 全部步骤通过，合规检查 `52438748539` 也通过。
+- 真实框架下的性能（B 层 A/A）、原生 101 框架、长轮次变慢的原因。
 
 ## 待办
 
-1. 经用户同意后提交并推送分支，在远端跑 `Verify`（含 CI JDK 27）。
-2. 用户确认 `docs/research/device-performance-plan.md` 与设备时间后，先做 A 层，再准备 A/A 数据供冻结 `GATE-002`。
+1. 后续提交推送到 `optimize/post-1.2.0` 后，重新手动触发 `Verify`。
+2. B 层 A/A 另行征得同意，其数据供冻结 `GATE-002`。
 3. 推送和发版另行征得同意。

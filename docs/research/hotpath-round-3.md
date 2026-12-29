@@ -1,7 +1,7 @@
 # 热路径优化第 3 轮（调用帧与 after 结果的对象大小）
 
 范围：hook-core 的 `InvocationFrame` 与 `Dispatcher`。公开 API、后端 SPI、在途计数和诊断传输不变。
-**所有数字均为主机 JDK 17 x86-64 微基准，不是 ART、设备或框架证据。**
+**除第 5、6 节的真机结果外，所有数字均为主机 JDK 17 x86-64 微基准，不是 ART、设备或框架证据。**
 
 ## 1. 改动
 
@@ -79,10 +79,35 @@ n=30）。启动前采样的 CPU 占用为 0%–67%。
 偏慢没有重现，判断为噪声。这些单 before 形状的时延应视为持平，收益主要是分配减少；时延收益集中在带 after 的形状。
 带 after 的形状没有参加本次复测，其数值仍只来自上面的 3 轮。
 
-## 5. 限制
+## 5. 后续修复：成功路径上的报错文案
 
-- 未在 ART、真实 101/102 框架或设备上测量性能，ART 上的对象大小也未验证。含本轮改动的构建只在一台 Android 17 设备
-  （LSPosed 2.2.2，API 102）上通过了一次[功能 cell](../device-cell.md)，该结果不是性能证据。
+类型化回调（`beforeArgs`、`beforeMutableArgs`、`afterArgs`）经 `TypedCallbacks` 转成普通回调。原实现每次都把形状名称
+字符串传给检查方法，不报错也会加载。真机 CPU 采样显示，裸 SDK 写参数在混跑时，该适配器约 79% 的时间花在 ART 的
+`art_quick_resolve_string`，即经运行时解析这个常量。
+
+现在改为直接判断类型，失败时才构造文案；`InvocationFrame` 的两处空值检查同样处理。异常类型与文字不变，由
+`TypedCallbackShapeTest` 和 `LazyArgumentMaterializationTest` 的新用例固定。
+
+同一批次的前台混跑结果（PMA110，Android 17，4 个进程中位数的中位数，线程 CPU 时间）：
+
+| 场景 | 修复前 | 修复后 | 配对差 |
+|---|---|---|---|
+| 裸 SDK 写参数 | 146.3 ns | 48.2 ns | −98.1 ns |
+| 裸 SDK before 读参数 | 41.5 ns | 35.7 ns | −6.2 ns |
+| 裸 SDK after 读参数 | 51.1 ns | 45.1 ns | −6.0 ns |
+| BIL 适配层，默认 `before` 只读参数 | 203.1 ns | 76.4 ns | −125.9 ns |
+| BIL 适配层，`before` 只读视图 | 67.2 ns | 60.5 ns | −6.8 ns |
+| BIL 适配层 after 读参数 | 85.6 ns | 78.0 ns | −7.3 ns |
+| BIL 适配层写参数 | 111.4 ns | 110.8 ns | 噪声内 |
+
+前六项的差值都大于同形状的最大噪声，且这些形状的重复测量相差都在 10% 以内。BIL 适配层写参数与 before+after 没有
+可测的变化。每个进程只有 7 轮，数字也不含真实框架开销。
+
+## 6. 限制
+
+- ART 上只有一台 Android 17 设备的[分发测量](device-performance-plan.md#a-层结果2026-12-29)：裸 SDK 的 after 读参数由
+  57.5 降到 51.3 ns，分配由 88 降到 64 B；多数其他形状的时延未决。该测量不经过真实 101/102 框架，框架内的性能仍未测。
+- 含本轮改动的构建在同一设备（LSPosed 2.2.2，API 102）上通过了[功能 cell](../device-cell.md)，该结果不是性能证据。
   协议版本 3 的 cell 随后在同一设备上以 101、102 两个后端各通过一次，覆盖 after、before+after、around 与提前结果加 after。
 - 只测了单线程；在途计数未改动，未重跑多线程扩展测试。
 - NO_ARGS 单 before 仍会创建 frame。
