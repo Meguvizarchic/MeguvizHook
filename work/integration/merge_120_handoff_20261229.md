@@ -1,6 +1,6 @@
 # 1.2.0 合入 main 工作区：进度交接（2026-12-29）
 
-已提交到分支 `optimize/post-1.2.0` 并只推送到 GitHub；`main` 未改，未发版。release 工作区只读，未改动。真机功能 cell 的最近一轮对应源码 `2101b0b`，见下文“最终候选 r3”。
+已提交到分支 `optimize/post-1.2.0` 并只推送到 GitHub；`main` 未改，未发版。release 工作区只读，未改动。当前候选包为 r4，真机最近一轮对应源码 `56811fa`，见下文“上线前终审与修复”。
 
 ## 已完成
 
@@ -76,7 +76,7 @@
 - 1.2.3 候选包（未签名、未上传）：`build/central-candidate-1.2.3-20261229`，版本来自新的默认值。`central-consumer` 的 `gradle` / `pom` 模式通过。`dex-ref-hook-consumer` 固定使用 `meguviz-bom:1.2.0`，因此用同一源码的本地演练包 `build/local-rehearsal-1.2.3src-20261229`（版本号 1.2.0，禁止上传）验证，两种模式通过；两份包 8 个模块的 class 逐个一致。上面的 wave3 候选包早于后续修复，不再使用。日志在 `work/evidence/local/release-1.2.3-20261229/`。
 - `copyOf` 改动（`80a9f75`）之后重新生成的候选包为 `build/central-candidate-1.2.3-r2-20261229`，取代上一条中的候选包；演练包为 `build/local-rehearsal-1.2.3src-r2-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过，两份包 8 个模块的 class 逐个一致。日志在 `work/evidence/local/release-1.2.3-r2-20261229/`。
 - 只有 before 且未写参数的注册改走 `proceed()`，避开 LSPosed 2.2.2 在 `proceed(args)` 中的多余开销；真机 B02 每次调用 1316.5 → 1187.3 ns，B01、B04 无可分辨变化。BIL 生产中的普通回调走直接引擎，不经过 SDK，因此目前不受益；切到 SDK 引擎后，单 `before` 只读不写时才会受益。r2 候选包不含此改动，由下面的 r3 取代。数据见 `docs/research/device-performance-plan.md`，原始记录在 `work/evidence/local/loop-aa-1.2.3-20261229/compare-last-reader-*`。
-- 最终候选 r3（未签名、未上传）：`build/central-candidate-1.2.3-r3-20261229`，源码与 `2101b0b` 一致；演练包为 `build/local-rehearsal-1.2.3src-r3-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过；与 r2 相比只有 `hook-core` 的 6 个 class 变化。日志在 `work/evidence/local/release-1.2.3-r3-20261229/`。
+- 候选 r3（未签名、未上传，已由 r4 取代）：`build/central-candidate-1.2.3-r3-20261229`，源码与 `2101b0b` 一致；演练包为 `build/local-rehearsal-1.2.3src-r3-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过；与 r2 相比只有 `hook-core` 的 6 个 class 变化。日志在 `work/evidence/local/release-1.2.3-r3-20261229/`。
 - 同一源码的检查：JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1062 项测试，无失败；远端 `Verify` `52456930425`（`b81bcca`，JDK 27）全部步骤通过。
 - 同一源码的真机功能 cell（PMA110，LSPosed 2.2.2 / API 102）：两后端核验退出码 0，102 run `ceb47356-4efe-4e1d-9b22-d04fc9d6326d`，101 run `773494b2-2619-4cb3-a7fb-c1312ecaca80`，证据在 `work/evidence/local/device-20261229-PMA110-cell-1.2.3-r3/`。cell 不读写参数，因此另用 101 后端跑 B01、B02、B04 各 20 组，校验和全部正确；102 后端由新旧对比批次覆盖。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。测试包已卸载，其他模块状态不变。
 - 发布 1.2.3 前须处理 BOM：已发布的 `meguviz-bom:1.2.0` 仍管理 1.2.0，候选包中没有 BOM。
@@ -91,6 +91,20 @@
 - 调用帧构造失败直接向外抛：`Dispatcher.dispatchValue` 的注释已写明，两条分发路径一致。
 - 不加 `replaceDefault()`：BIL 的 `intercept()` 确实按返回类型取默认值，但由其门面自行算出后走 `replaceConstant`，已能满足；SDK 再加一个入口只省去这段换算。（此前写的“都由调用方给出值”不准确。）
 
+## 上线前终审与修复（2026-12-29）
+
+六部与门下省复核没有发现阻断 Hook 发版的问题；BOM 在独立仓库，须另行处理。
+
+- 构建（`1bb81c4`）：8 个模块统一为 Java 17 字节码，`hook-dsl` 恢复 Kotlin 2.3 可读，新增 Android API 27 兼容检查，制品补齐第二份许可证文本，`Verify` 增加仅手动触发的未签名发布检查。
+- 代码（`058971f`）：释放单独关闭且入口已恢复的注册；不写参数类型时排除合成构造器；热重载会话关闭后未尝试过的令牌返回 `FAILED`；`TraceBatchPoller.resume()` 如实返回调度结果并恢复中断标志。
+- 测试（`c0e60df`、`56811fa`）：补分发路径、语义比较、`around` 互斥、跨线程写参数与 `proceed()`、批量安装加锁、卸载时重入关闭、提前异常遇 after 失败；共 24 处源码变异全部被抓到。
+- 文档（`17adee8`、`31a7ba8`、`56811fa`）：接入指南新增“从 `1.2.0` 升级”，补 BOM 发布步骤，更正合同与状态说明。
+- 工具（`b570ed8`）：新增冻结后 A0/A2 对照的执行程序，8 项模拟设备测试通过，6 处变异全部被抓到；尚未在真机上运行。
+- 当前候选 r4（未签名、未上传）：`build/central-candidate-1.2.3-r4-20261229`，源码 `56811fa`；预览 ZIP 的 SHA-256 为 `5626b84c891abb3c676e9f15b6201956671c01f7e96c0f73b67ad7cfed79c9fe`。演练包为 `build/local-rehearsal-1.2.3src-r4-20261229`（版本号 1.2.0，禁止上传）。两份包 8 个模块、274 个 class 逐个一致；两套消费者的 `gradle` / `pom` 模式与 Kotlin 2.3.21 消费检查通过。日志在 `work/evidence/local/release-1.2.3-r4-20261229/`。
+- 本地检查：JDK 25 上共 1132 项测试，无失败、无跳过；`apiCheck`、`animalsnifferMain`、`lint` 通过；`tools/device-cell` 20 项、`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/performance` 348 项通过。
+- 远端 `Verify`（JDK 27）：`52483848360`（`058971f`）与 `52485937519`（`56811fa`）两个任务均通过。
+- 真机（PMA110，LSPosed 2.2.2 / API 102，源码 `56811fa`）：与 r3 的模块交替对比没有变慢，数据见 `docs/research/device-performance-plan.md`；101 后端 B01、B02、B04 各 20 组校验和正确；两后端功能 cell 各 15 项通过，102 run `f578d5bd-9b92-411e-a159-d18e4d1c704e`，101 run `bf6e487a-5b9d-4127-9e3e-5e97c38ed5be`。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。测试包已卸载，其他模块状态不变。证据在 `work/evidence/local/compare-java17-r4-20261229/` 与 `work/evidence/local/device-20261229-PMA110-cell-1.2.3-r4/`。
+
 ## 未验证
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
@@ -100,5 +114,5 @@
 ## 待办
 
 1. 后续提交推送到 `optimize/post-1.2.0` 后，重新手动触发 `Verify`。
-2. B 层 A/A 已完成（16 对最大差异 1.88%，见 `docs/research/device-performance-plan.md`），待所有者据此冻结 `GATE-002`。证据在 `work/evidence/local/loop-aa-1.2.3-20261229/`。
+2. B 层 A/A 已完成（16 对最大差异 1.88%，见 `docs/research/device-performance-plan.md`），但对应旧安装包；冻结前须用 r4 的安装包重测，并补齐安装耗时、冷启动、分位数与资源预算的依据，再由所有者冻结 `GATE-002`。证据在 `work/evidence/local/loop-aa-1.2.3-20261229/`。
 3. 推送和发版另行征得同意。
