@@ -89,7 +89,10 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
             // Only the explicitly read-only shape borrows the adapter's argument view. The flyweight
             // accessor needs no view object: it reads single slots on demand.
             if (viewSource != null) {
-                this.shapeState = Objects.requireNonNull(viewSource.readOnlyArguments(), "readOnlyArguments");
+                List<?> view = viewSource.readOnlyArguments();
+                // Message literals load only on failure: ART may resolve them at run time on every call.
+                if (view == null) throw new NullPointerException("readOnlyArguments");
+                this.shapeState = view;
             }
         } else if (access == ParameterAccess.READ_ARGS) {
             // The shape exists to read slots, so it materializes at entry: deferring would only add
@@ -122,7 +125,8 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
             rejectFatal(failure);
             throw failure;
         }
-        args = Objects.requireNonNull(materialized, "arguments");
+        if (materialized == null) throw new NullPointerException("arguments");
+        args = materialized;
         return materialized;
     }
 

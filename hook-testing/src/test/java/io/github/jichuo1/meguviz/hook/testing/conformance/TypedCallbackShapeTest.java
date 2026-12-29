@@ -10,6 +10,8 @@ package io.github.jichuo1.meguviz.hook.testing.conformance;
 
 import io.github.jichuo1.meguviz.hook.api.ArgsAfterCallback;
 import io.github.jichuo1.meguviz.hook.api.ArgsBeforeCallback;
+import io.github.jichuo1.meguviz.hook.api.HookContractException;
+import io.github.jichuo1.meguviz.hook.api.HookInvocation;
 import io.github.jichuo1.meguviz.hook.api.HookSpec;
 import io.github.jichuo1.meguviz.hook.api.ParameterAccess;
 import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt;
@@ -140,6 +142,32 @@ public final class TypedCallbackShapeTest {
             assertSame(failure, thrown);
             assertEquals("a failed before callback must not run the original", 0, backend.originalCallCount(ADD));
         } finally { env.close(); }
+    }
+
+    @Test public void mismatchedInvocationNamesTheRequiredShape() {
+        HookSpec readable = TestSupport.spec("typed.mismatch.read", ADD)
+                .beforeArgs(invocation -> fail("must not run"))
+                .afterArgs((invocation, result) -> fail("must not run"))
+                .build();
+        HookSpec mutable = TestSupport.spec("typed.mismatch.mutable", ADD)
+                .beforeMutableArgs(invocation -> fail("must not run"))
+                .build();
+        HookInvocation plain = (HookInvocation) java.lang.reflect.Proxy.newProxyInstance(
+                HookInvocation.class.getClassLoader(), new Class<?>[]{HookInvocation.class}, (self, method, args) -> null);
+        for (HookInvocation invocation : new HookInvocation[]{null, plain}) {
+            String actual = " but the invocation is " + (invocation == null ? "null" : invocation.getClass().getName());
+            assertMismatch("typed callback requires a readable argument shape" + actual,
+                    TestSupport.capture(() -> readable.beforeCallbacks().get(0).before(invocation)));
+            assertMismatch("typed callback requires a readable argument shape" + actual,
+                    TestSupport.capture(() -> readable.afterCallbacks().get(0).after(invocation, null)));
+            assertMismatch("typed callback requires MUTABLE_ARGS" + actual,
+                    TestSupport.capture(() -> mutable.beforeCallbacks().get(0).before(invocation)));
+        }
+    }
+
+    private static void assertMismatch(String message, Throwable failure) {
+        assertTrue(String.valueOf(failure), failure instanceof HookContractException);
+        assertEquals(message, failure.getMessage());
     }
 
     private static IllegalArgumentException buildFails(HookSpec.Builder builder) {

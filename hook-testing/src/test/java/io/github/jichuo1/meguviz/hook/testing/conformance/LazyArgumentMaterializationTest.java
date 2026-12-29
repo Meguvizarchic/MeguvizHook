@@ -51,6 +51,7 @@ public final class LazyArgumentMaterializationTest {
         Object[] lastMaterialized;
         RuntimeException argumentsFailure;
         Error argumentsError;
+        boolean nullSlots;
 
         RecordingInvocation(Object... incoming) {
             this.incoming = incoming;
@@ -63,11 +64,15 @@ public final class LazyArgumentMaterializationTest {
             events.add("arguments");
             if (argumentsError != null) throw argumentsError;
             if (argumentsFailure != null) throw argumentsFailure;
+            if (nullSlots) return null;
             lastMaterialized = incoming.clone();
             return lastMaterialized;
         }
 
-        @Override public List<?> readOnlyArguments() { throw new AssertionError("unexpected view"); }
+        @Override public List<?> readOnlyArguments() {
+            if (nullSlots) return null;
+            throw new AssertionError("unexpected view");
+        }
 
         @Override public Object proceed(Object[] supplied) {
             if (supplied == null) {
@@ -195,6 +200,24 @@ public final class LazyArgumentMaterializationTest {
                 .access(ParameterAccess.MUTABLE_ARGS)
                 .before(i -> ((ReadArgsInvocation) i).getArgument(0)).build(), uncaught)));
         assertFalse("a failed before keeps downstream at zero", uncaught.events.contains("proceed()"));
+    }
+
+    @Test public void nullSlotsFromTheBackendAreRejectedByNameBeforeDownstream() {
+        RecordingInvocation array = new RecordingInvocation(3, 4);
+        array.nullSlots = true;
+        Throwable missingArray = TestSupport.capture(() -> dispatch(TestSupport.spec("lazy.null.array", ADD)
+                .beforeMutableArgs(i -> i.setArgument(0, 1)).build(), array));
+        assertTrue(String.valueOf(missingArray), missingArray instanceof NullPointerException);
+        assertEquals("arguments", missingArray.getMessage());
+        assertEquals(java.util.Collections.singletonList("arguments"), array.events);
+
+        RecordingInvocation view = new RecordingInvocation(3, 4);
+        view.nullSlots = true;
+        Throwable missingView = TestSupport.capture(() -> dispatch(TestSupport.spec("lazy.null.view", ADD)
+                .beforeArgs(i -> i.getArgument(0)).build(), view));
+        assertTrue(String.valueOf(missingView), missingView instanceof NullPointerException);
+        assertEquals("readOnlyArguments", missingView.getMessage());
+        assertTrue(view.events.isEmpty());
     }
 
     @Test public void fatalMaterializationFailureStaysFatalEvenWhenCaught() {

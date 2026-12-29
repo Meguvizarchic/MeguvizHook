@@ -27,12 +27,16 @@ final class TypedCallbacks {
         return false;
     }
 
-    private static <T> T narrow(HookInvocation invocation, Class<T> type, String shape) {
-        if (!type.isInstance(invocation)) {
-            throw new HookContractException("typed callback requires " + shape + " but the invocation is "
-                    + (invocation == null ? "null" : invocation.getClass().getName()));
-        }
-        return type.cast(invocation);
+    // The adapters test the type themselves and name the shape only on failure: ART may resolve a
+    // string constant through the runtime on every execution, which cost more than the dispatch.
+    private static ReadArgsInvocation readable(HookInvocation invocation) {
+        if (invocation instanceof ReadArgsInvocation) return (ReadArgsInvocation) invocation;
+        throw mismatch(invocation, "a readable argument shape");
+    }
+
+    private static HookContractException mismatch(HookInvocation invocation, String shape) {
+        return new HookContractException("typed callback requires " + shape + " but the invocation is "
+                + (invocation == null ? "null" : invocation.getClass().getName()));
     }
 
     private interface Adapter {
@@ -48,7 +52,7 @@ final class TypedCallbacks {
 
         @Override
         public void before(HookInvocation invocation) throws Throwable {
-            delegate.before(narrow(invocation, ReadArgsInvocation.class, "a readable argument shape"));
+            delegate.before(readable(invocation));
         }
 
         @Override
@@ -66,7 +70,8 @@ final class TypedCallbacks {
 
         @Override
         public void before(HookInvocation invocation) throws Throwable {
-            delegate.before(narrow(invocation, MutableArgsInvocation.class, "MUTABLE_ARGS"));
+            if (!(invocation instanceof MutableArgsInvocation)) throw mismatch(invocation, "MUTABLE_ARGS");
+            delegate.before((MutableArgsInvocation) invocation);
         }
 
         @Override
@@ -84,7 +89,7 @@ final class TypedCallbacks {
 
         @Override
         public void after(HookInvocation invocation, InvocationResult result) throws Throwable {
-            delegate.after(narrow(invocation, ReadArgsInvocation.class, "a readable argument shape"), result);
+            delegate.after(readable(invocation), result);
         }
 
         @Override
