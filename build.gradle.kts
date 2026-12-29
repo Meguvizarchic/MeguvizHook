@@ -6,7 +6,7 @@ plugins {
 
 subprojects {
     group = "io.github.jichuo1.meguviz.hook"
-    val requestedVersion = providers.gradleProperty("mavenVersion").orElse("0.1.0-SNAPSHOT").get()
+    val requestedVersion = providers.gradleProperty("mavenVersion").orElse("1.2.3").get()
     require(requestedVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]*"))) {
         "mavenVersion must be a valid single Maven version component"
     }

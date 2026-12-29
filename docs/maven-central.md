@@ -1,6 +1,6 @@
 # Maven Central 发布与制品说明
 
-Maven Central 已正式发布 `io.github.jichuo1.meguviz.hook` 的 `1.0.0` 与 `1.2.0` 版本，且 `1.2.0` 全部 8 个制品统一纳入 `io.github.jichuo1.meguviz:meguviz-bom:1.2.0` 管理。由于 Maven Central 同版本不可覆盖，正式发布后续版本源码前须选择新的未占用版本号、固定源码提交并完成签名与复核（文中 `1.2.1` 等示例版本号仅作本地打包演示）。
+Maven Central 已正式发布 `io.github.jichuo1.meguviz.hook` 的 `1.0.0` 与 `1.2.0` 版本，且 `1.2.0` 全部 8 个制品统一纳入 `io.github.jichuo1.meguviz:meguviz-bom:1.2.0` 管理。由于 Maven Central 同版本不可覆盖，正式发布后续版本源码前须选择新的未占用版本号、固定源码提交并完成签名与复核（文中 `1.2.3` 等示例版本号仅作本地打包演示）。
 
 > **适用范围与版本边界**：仓库源码包含全部 8 个模块。API 兼容性检查不能代替真实设备框架与 ART 运行时验证。
 
@@ -35,11 +35,11 @@ Maven Central 已正式发布 `io.github.jichuo1.meguviz.hook` 的 `1.0.0` 与 `
   :hook-dex-bridge:publishMavenPublicationToCentralStagingRepository \
   :backend-libxposed-101:publishMavenPublicationToCentralStagingRepository \
   :backend-libxposed-102:publishMavenPublicationToCentralStagingRepository \
-  -PmavenVersion=1.2.1 -PcentralStagingDir=build/central-candidate-1.2.1 --no-daemon
+  -PmavenVersion=1.2.3 -PcentralStagingDir=build/central-candidate-1.2.3 --no-daemon
 
 python tools/central/make_bundle.py \
-  --staging build/central-candidate-1.2.1 --version 1.2.1 \
-  --mode unsigned-preview --output build/central-1.2.1-unsigned-preview.zip
+  --staging build/central-candidate-1.2.3 --version 1.2.3 \
+  --mode unsigned-preview --output build/central-1.2.3-unsigned-preview.zip
 ```
 
 > 预览包无签名，不可用于正式上传。`hook-dsl` 的文档 JAR 包含使用指南与合同文档，不含逐符号生成的 Kotlin API 文档。
@@ -54,7 +54,7 @@ python tools/central/make_bundle.py \
 
 ```sh
 python tools/central/make_bundle.py \
-  --staging <已签名 staging 目录> --version 1.2.1 --mode signed \
+  --staging <已签名 staging 目录> --version 1.2.3 --mode signed \
   --keyring <公开 keyring 文件> --fingerprint <完整指纹> \
   --output <不存在的正式 bundle.zip>
 ```

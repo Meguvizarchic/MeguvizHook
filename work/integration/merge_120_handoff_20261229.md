@@ -9,7 +9,7 @@
 - 1.2.0 合入：新增 38、自动合并 16、采用 release 8、`RefWaiterPolicyEvidenceTest` 采用 release 版并保留许可证头；共补 25 个许可证头。
 - 合入前备份：`work/evidence/local/merge-120-20261229/main-before-merge.patch`（不含未跟踪文件）。
 - 合入后通过：`test`、`legacyRefTest`、两个样例、`apiCheck`（含 `hook-dex-bridge`）、`lint`、`assembleRelease`。
-- 根 `build.gradle.kts` 保留 `0.1.0-SNAPSHOT`；`hook-ref-bridge/build.gradle.kts` 保留新写法。
+- 根 `build.gradle.kts` 合入时保留 `0.1.0-SNAPSHOT`，本轮验证后默认版本改为 `1.2.3`（尚未发布）；`hook-ref-bridge/build.gradle.kts` 保留新写法。
 - 两份 Ref 桥 `.pro` 规则内容不同（中断来源 / raw 与 isCurrent），都要保留。
 - `tools/central` 支持第 8 个模块，并精确校验 Ref/Dex 依赖；15 项测试通过（跳过 1）。
 - 文档与 Skill 已改为 8 模块口径，补齐 Dex 桥、接收端切片、批帧会话、`installAll(onReceipt)`；`docs/HANDOFF.md`、`work/progress.json` 的发布状态已修正。
@@ -69,6 +69,9 @@
 
 - 类型检查：新增 `PrimitiveTypeMatrixTest`，覆盖 8 种基本类型在常量替换、提前结果、参数写入、after 结果四条路径上的错配；三处检查各放宽一次，均有用例失败。
 - 候选包（未签名、未上传）：`build/central-candidate-wave3-20261229`（1.2.1）与 `build/local-rehearsal-wave3-20261229`（1.2.0，仅本地，禁止上传）。`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式均通过，APK 均为当次生成。日志在 `work/evidence/local/wave3-20261229/`。
+
+- 1.2.3 候选包（未签名、未上传）：`build/central-candidate-1.2.3-20261229`，版本来自新的默认值。`central-consumer` 的 `gradle` / `pom` 模式通过。`dex-ref-hook-consumer` 固定使用 `meguviz-bom:1.2.0`，因此用同一源码的本地演练包 `build/local-rehearsal-1.2.3src-20261229`（版本号 1.2.0，禁止上传）验证，两种模式通过；两份包 8 个模块的 class 逐个一致。上面的 wave3 候选包早于后续修复，不再使用。日志在 `work/evidence/local/release-1.2.3-20261229/`。
+- 发布 1.2.3 前须处理 BOM：已发布的 `meguviz-bom:1.2.0` 仍管理 1.2.0，候选包中没有 BOM。
 
 - 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
 - 真机性能方案与 A 层结果：`docs/research/device-performance-plan.md`。`release`、前台 `mixed` 与前台 `debug` 均已完成。测试应用改为前台显示：无界面进程会被系统冻结，此前 `debug` 停住即因此，不是 SDK 死锁。debug 包中 BIL 适配层比 DIRECT 多约 0.85～1.47 µs，release 混跑约 0.05～0.08 µs；BIL 注释里 DIRECT 的 956 ns 没有重现。长轮次后段仍会变慢，原因未查明。
