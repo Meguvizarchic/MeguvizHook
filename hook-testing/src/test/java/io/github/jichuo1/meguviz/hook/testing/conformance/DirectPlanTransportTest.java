@@ -591,6 +591,161 @@ public final class DirectPlanTransportTest {
         });
     }
 
+    @Test public void everyLeaseIsReleasedAfterReturnsAndFailures() throws Throwable {
+        RuntimeException original = new IllegalStateException("original");
+        OutOfMemoryError fatal = new OutOfMemoryError("downstream");
+        List<HookSpec> specs = Arrays.asList(
+                TestSupport.spec("lease.before", ADD).before(i -> { }).build(),
+                TestSupport.spec("lease.after", ADD).after((i, r) -> { }).build(),
+                TestSupport.spec("lease.before.after", ADD).before(i -> { }).after((i, r) -> { }).build(),
+                TestSupport.spec("lease.around", ADD).around(i -> i.proceed()).build());
+        onEveryTransport(transport -> {
+            ChainBackend backend = new ChainBackend(transport);
+            backend.original = (self, args) -> {
+                if ((Integer) args[0] == 1) throw original;
+                if ((Integer) args[0] == 2) throw fatal;
+                return 7;
+            };
+            HookEnvironment env = environment(backend, new BoundedDiagnosticsSink(4));
+            try {
+                for (HookSpec spec : specs) {
+                    HookRegistration registration = TestSupport.installOrFail(env, spec);
+                    assertEquals(7, backend.call(0, 0));
+                    assertSame(original, TestSupport.capture(() -> backend.call(1, 0)));
+                    assertSame(fatal, TestSupport.capture(() -> backend.call(2, 0)));
+                    assertEquals(spec.id().toString(), 0, registration.close().inFlightAtClose());
+                }
+                backend.assertTransport();
+            } finally {
+                env.close();
+            }
+        });
+    }
+
+    @Test public void aCaughtFatalEventWinsOverALaterCallbackFailure() throws Throwable {
+        OutOfMemoryError fatal = new OutOfMemoryError("caught by the callback");
+        RuntimeException later = new IllegalStateException("later callback failure");
+        List<HookSpec> specs = Arrays.asList(
+                TestSupport.spec("fatal.before", ADD).before(i -> {
+                    try { i.setEarlyThrowable(fatal); } catch (OutOfMemoryError deliberatelyCaught) { }
+                    throw later;
+                }).build(),
+                TestSupport.spec("fatal.after", ADD).after((i, r) -> {
+                    try { r.setThrowable(fatal); } catch (OutOfMemoryError deliberatelyCaught) { }
+                    throw later;
+                }).build(),
+                TestSupport.spec("fatal.before.after", ADD).before(i -> { }).after((i, r) -> {
+                    try { r.setThrowable(fatal); } catch (OutOfMemoryError deliberatelyCaught) { }
+                    throw later;
+                }).build(),
+                TestSupport.spec("fatal.around", ADD).around(i -> {
+                    try { i.setEarlyThrowable(fatal); } catch (OutOfMemoryError deliberatelyCaught) { }
+                    throw later;
+                }).build());
+        onEveryTransport(transport -> {
+            ChainBackend backend = new ChainBackend(transport);
+            backend.original = (self, args) -> 7;
+            HookEnvironment env = environment(backend, new BoundedDiagnosticsSink(4));
+            try {
+                for (HookSpec spec : specs) {
+                    HookRegistration registration = TestSupport.installOrFail(env, spec);
+                    assertSame(spec.id().toString(), fatal, TestSupport.capture(() -> backend.call(3, 4)));
+                    registration.close();
+                }
+                backend.assertTransport();
+            } finally {
+                env.close();
+            }
+        });
+    }
+
+    @Test public void aSoleAfterReadsTheSlotsDownstreamWrote() throws Throwable {
+        onEveryTransport(transport -> {
+            for (ParameterAccess access : new ParameterAccess[]{ParameterAccess.READ_ARGS, ParameterAccess.ENTRY_SNAPSHOT}) {
+                ChainBackend backend = new ChainBackend(transport);
+                backend.original = (self, args) -> {
+                    args[0] = 50;
+                    return 7;
+                };
+                AtomicReference<Object> current = new AtomicReference<Object>();
+                AtomicReference<Object> entry = new AtomicReference<Object>();
+                HookEnvironment env = environment(backend, new BoundedDiagnosticsSink(4));
+                try {
+                    TestSupport.installOrFail(env, TestSupport.spec("after.slots." + access, ADD).access(access)
+                            .after((i, r) -> {
+                                current.set(((ReadArgsInvocation) i).getArgument(0));
+                                if (access == ParameterAccess.ENTRY_SNAPSHOT) {
+                                    entry.set(((EntrySnapshotInvocation) i).getEntryArgument(0));
+                                }
+                            }).build());
+                    assertEquals(7, backend.call(3, 4));
+                    assertEquals(access.toString(), 50, current.get());
+                    if (access == ParameterAccess.ENTRY_SNAPSHOT) assertEquals(3, entry.get());
+                    backend.assertTransport();
+                } finally {
+                    env.close();
+                }
+            }
+        });
+    }
+
+    @Test public void aRetainedViewCannotChangeTheOutcomeFromALaterCallback() throws Throwable {
+        RuntimeException stale = new IllegalStateException("set through a retained view");
+        onEveryTransport(transport -> {
+            ChainBackend backend = new ChainBackend(transport);
+            backend.original = (self, args) -> 7;
+            AtomicReference<io.github.jichuo1.meguviz.hook.api.HookInvocation> invocation =
+                    new AtomicReference<io.github.jichuo1.meguviz.hook.api.HookInvocation>();
+            AtomicReference<io.github.jichuo1.meguviz.hook.api.InvocationResult> result =
+                    new AtomicReference<io.github.jichuo1.meguviz.hook.api.InvocationResult>();
+            List<Throwable> rejected = new ArrayList<Throwable>();
+            HookEnvironment env = environment(backend, new BoundedDiagnosticsSink(4));
+            try {
+                // After callbacks run in reverse order, so the last one registered retains its view first.
+                TestSupport.installOrFail(env, TestSupport.spec("stale.views", ADD)
+                        .before(i -> invocation.set(i))
+                        .before(i -> {
+                            rejected.add(TestSupport.capture(() -> invocation.get().setEarlyResult(99)));
+                            rejected.add(TestSupport.capture(() -> invocation.get().setEarlyThrowable(stale)));
+                        })
+                        .after((i, r) -> {
+                            rejected.add(TestSupport.capture(() -> result.get().setResult(99)));
+                            rejected.add(TestSupport.capture(() -> result.get().setThrowable(stale)));
+                        })
+                        .after((i, r) -> result.set(r)).build());
+                assertEquals(7, backend.call(3, 4));
+                assertEquals(1, backend.originalCalls.get());
+                assertEquals(4, rejected.size());
+                for (Throwable failure : rejected) {
+                    assertTrue(String.valueOf(failure), failure instanceof HookContractException);
+                }
+                backend.assertTransport();
+            } finally {
+                env.close();
+            }
+        });
+    }
+
+    @Test public void theFirstOfSeveralAfterFailuresIsKept() throws Throwable {
+        RuntimeException first = new IllegalStateException("first to run");
+        RuntimeException second = new IllegalStateException("second to run");
+        onEveryTransport(transport -> {
+            ChainBackend backend = new ChainBackend(transport);
+            backend.original = (self, args) -> 7;
+            HookEnvironment env = environment(backend, new BoundedDiagnosticsSink(4));
+            try {
+                TestSupport.installOrFail(env, TestSupport.spec("after.failures", ADD)
+                        .after((i, r) -> { throw second; })
+                        .after((i, r) -> { throw first; }).build());
+                assertSame(first, TestSupport.capture(() -> backend.call(3, 4)));
+                assertEquals(1, backend.originalCalls.get());
+                backend.assertTransport();
+            } finally {
+                env.close();
+            }
+        });
+    }
+
     @Test public void argumentsAreMaterializedOnlyWhereTheShapeRequiresOnEveryTransport() throws Throwable {
         onEveryTransport(transport -> {
             ChainBackend backend = new ChainBackend(transport);

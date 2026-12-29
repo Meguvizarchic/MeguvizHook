@@ -9,9 +9,13 @@
 package io.github.jichuo1.meguviz.hook.testing.conformance;
 
 import io.github.jichuo1.meguviz.hook.api.BeforeCallback;
+import io.github.jichuo1.meguviz.hook.api.Capability;
+import io.github.jichuo1.meguviz.hook.api.ErrorPolicy;
 import io.github.jichuo1.meguviz.hook.api.HookId;
 import io.github.jichuo1.meguviz.hook.api.HookOwner;
 import io.github.jichuo1.meguviz.hook.api.HookSpec;
+import io.github.jichuo1.meguviz.hook.api.ParameterAccess;
+import io.github.jichuo1.meguviz.hook.api.ProcessFilter;
 import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt;
 import io.github.jichuo1.meguviz.hook.api.TargetKind;
 import io.github.jichuo1.meguviz.hook.api.TargetSpec;
@@ -19,6 +23,8 @@ import io.github.jichuo1.meguviz.hook.core.HookEnvironment;
 import io.github.jichuo1.meguviz.hook.testing.FakeBackend;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -38,6 +44,56 @@ public final class HookSpecFactoryTest {
         assertEquals(old.id(), concise.id());
         assertEquals(old.owner(), concise.owner());
         assertTrue(old.hasSameSemantics(concise));
+    }
+
+    @Test public void everyOptionIsPartOfTheSemantics() {
+        BeforeCallback callback = invocation -> { };
+        HookSpec base = HookSpec.forMember("semantics", "owner", ADD).before(callback).build();
+        assertTrue(base.hasSameSemantics(HookSpec.forMember("semantics", "owner", ADD).before(callback).build()));
+
+        Map<String, HookSpec> changed = new LinkedHashMap<String, HookSpec>();
+        changed.put("id", HookSpec.forMember("semantics.other", "owner", ADD).before(callback).build());
+        changed.put("owner", HookSpec.forMember("semantics", "another", ADD).before(callback).build());
+        changed.put("access", HookSpec.forMember("semantics", "owner", ADD)
+                .access(ParameterAccess.READ_ARGS_VIEW).before(callback).build());
+        changed.put("errorPolicy", HookSpec.forMember("semantics", "owner", ADD)
+                .errorPolicy(ErrorPolicy.FRAMEWORK_PROTECTIVE).before(callback).build());
+        changed.put("priority", HookSpec.forMember("semantics", "owner", ADD).priority(51).before(callback).build());
+        changed.put("processes", HookSpec.forMember("semantics", "owner", ADD)
+                .processes(ProcessFilter.only("some.process")).before(callback).build());
+        changed.put("capabilities", HookSpec.forMember("semantics", "owner", ADD)
+                .require(Capability.FRAMEWORK_CHAIN).before(callback).build());
+        for (Map.Entry<String, HookSpec> entry : changed.entrySet()) {
+            assertFalse(entry.getKey(), base.hasSameSemantics(entry.getValue()));
+            assertFalse(entry.getKey(), entry.getValue().hasSameSemantics(base));
+        }
+
+        FakeBackend backend = FakeBackend.create();
+        try (HookEnvironment environment = HookEnvironment.create(backend)) {
+            assertTrue(environment.install(base).isInstalled());
+            for (String option : new String[]{"owner", "access", "priority", "capabilities"}) {
+                assertEquals(option, RegistrationReceipt.Status.CONFLICT, environment.install(changed.get(option)).status());
+            }
+            assertEquals(RegistrationReceipt.Status.ALREADY_INSTALLED, environment.install(base).status());
+            assertEquals(1, backend.installCount());
+        }
+    }
+
+    @Test public void aroundRejectsBeforeAndAfterInEitherOrder() {
+        assertExclusive(() -> HookSpec.forMember("around", "owner", ADD).around(i -> i.proceed()).before(i -> { }).build());
+        assertExclusive(() -> HookSpec.forMember("around", "owner", ADD).around(i -> i.proceed()).after((i, r) -> { }).build());
+        assertExclusive(() -> HookSpec.forMember("around", "owner", ADD).before(i -> { }).around(i -> i.proceed()).build());
+        assertExclusive(() -> HookSpec.forMember("around", "owner", ADD).after((i, r) -> { }).around(i -> i.proceed()).build());
+    }
+
+    private static void assertExclusive(TestSupport.ThrowingCall build) {
+        Throwable failure = TestSupport.capture(build);
+        assertTrue(String.valueOf(failure), failure instanceof IllegalArgumentException);
+    }
+
+    @Test public void defaultPriorityMatchesTheFrameworkDefault() {
+        assertEquals(50, HookSpec.DEFAULT_PRIORITY);
+        assertEquals(50, HookSpec.forMember("priority", "owner", ADD).before(i -> { }).build().priority());
     }
 
     @Test public void nullParameterElementIsRejectedWhileNullArrayStillMeansAnyOverload() {
