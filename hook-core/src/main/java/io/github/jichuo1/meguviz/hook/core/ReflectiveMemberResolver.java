@@ -29,7 +29,8 @@ import java.util.Objects;
  *
  * <p>Scope of this implementation: declared methods/constructors of one class loaded from the
  * actual backend loader, with optional parameter and return type checks. Synthetic and bridge
- * methods are excluded. Candidates are sorted by a stable signature key so {@code FIRST} does not
+ * methods are excluded; without parameter types, so are synthetic constructors next to a declared
+ * one. Candidates are sorted by a stable signature key so {@code FIRST} does not
  * depend on VM reflection order. {@link #resolve} keeps no cache, so no result can outlive a code
  * epoch. Inherited members and dex-wide search are out of scope and belong to a consumer-side
  * resolver SPI implementation.
@@ -161,7 +162,7 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             throw new BackendInstallException("cannot inspect " + descriptor.className() + ": " + error, error);
         }
 
-        return sortedBySignature(matches);
+        return sortedBySignature(withoutRedundantSynthetic(matches, descriptor));
     }
 
     /**
@@ -191,6 +192,17 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             sorted.add(matches.get(index));
         }
         return sorted;
+    }
+
+    /** A class may have only synthetic constructors, for example a lambda desugared by D8: keep those. */
+    private static List<Executable> withoutRedundantSynthetic(List<Executable> matches,
+                                                              TargetSpec.DescriptorTarget descriptor) {
+        if (descriptor.kind() != TargetKind.CONSTRUCTOR || descriptor.parameterTypeNames() != null) return matches;
+        List<Executable> declared = new ArrayList<Executable>(matches.size());
+        for (Executable constructor : matches) {
+            if (!constructor.isSynthetic()) declared.add(constructor);
+        }
+        return declared.isEmpty() ? matches : declared;
     }
 
     private static boolean parametersMatch(Executable executable, TargetSpec.DescriptorTarget descriptor) {

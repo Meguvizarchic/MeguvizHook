@@ -223,7 +223,13 @@ public final class TraceBatchPoller implements AutoCloseable {
         return poller;
     }
 
-    /** Explicitly resume after a failure; retries may duplicate remote side effects. */
+    /**
+     * Explicitly resume after a failure; retries may duplicate remote side effects.
+     *
+     * @return false if the poller is not suspended, an evaluation is still running, or the executor
+     *         failed to accept the periodic task (kept in {@link #schedulingFailure()}). Do not retry
+     *         in a tight loop: an executor that was shut down rejects every attempt.
+     */
     public boolean resume() {
         synchronized (this) {
             if (state != State.SUSPENDED || inFlight) return false;
@@ -232,15 +238,15 @@ public final class TraceBatchPoller implements AutoCloseable {
             deadlineArmed = false;
             state = State.ACTIVE;
         }
-        schedule();
-        return true;
+        return schedule();
     }
 
-    private void schedule() {
+    /** False only if the executor failed to accept the task; a concurrent close is not a failure. */
+    private boolean schedule() {
         final long ticket;
         ScheduledFuture<?> stale;
         synchronized (this) {
-            if (state != State.ACTIVE) return;
+            if (state != State.ACTIVE) return true;
             ticket = ++generation;
             // An evaluation that ran between resume() and this increment may have armed a
             // one-shot under the previous ticket; it can never evaluate, so free its slot.
@@ -264,7 +270,7 @@ public final class TraceBatchPoller implements AutoCloseable {
             }
             cancelOnSuspend(cancelDeadline, failure);
             if (TypeChecks.isFatal(failure)) throw TypeChecks.fatal(failure);
-            return;
+            return false;
         }
         boolean cancel;
         synchronized (this) {
@@ -272,6 +278,7 @@ public final class TraceBatchPoller implements AutoCloseable {
             if (!cancel) future = installed;
         }
         if (cancel) cancelFuture(installed);
+        return true;
     }
 
     /**
@@ -365,6 +372,7 @@ public final class TraceBatchPoller implements AutoCloseable {
         boolean windowOpen = false;
         long windowDeadline = 0L;
         long now = 0L;
+        boolean interrupted = false;
         try {
             int count = activeTracker.pendingCount();
             now = clock.nanoTime();
@@ -411,6 +419,7 @@ public final class TraceBatchPoller implements AutoCloseable {
                 if (send) now = clock.nanoTime();
             }
         } catch (Throwable failure) {
+            interrupted = failure instanceof InterruptedException;
             ScheduledFuture<?> cancel = null;
             ScheduledFuture<?> cancelDeadline = null;
             synchronized (this) {
@@ -453,6 +462,8 @@ public final class TraceBatchPoller implements AutoCloseable {
             }
             if (armDelay > 0) scheduleDeadline(ticket, armSeq, windowDeadline, armDelay);
             if ((rerun || (backlog && requestsUsed)) && state == State.ACTIVE) submitRequest();
+            // Last, so that cancelling and submitting above never run with the flag set.
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 

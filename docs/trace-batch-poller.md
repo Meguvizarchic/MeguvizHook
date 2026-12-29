@@ -23,7 +23,7 @@ CallbackExceptionTracker.BatchAttempt result = poller.lastAttempt();
 // 按需检查周期任务句柄状态（INACTIVE / HANDLE_PENDING / NOT_DONE / DONE / CHANGED / CHECK_FAILED）
 TraceBatchPoller.ScheduleObservation observation = poller.scheduleObservation();
 
-// 确认处理故障且接受潜在重复后显式恢复：poller.resume();
+// 确认处理故障且接受潜在重复后显式恢复：poller.resume();（执行器拒绝时返回 false）
 // 生命周期结束时关闭轮询器（不等待在途发送完成，也不关闭 worker）
 poller.close();
 ```
@@ -67,7 +67,8 @@ TraceBatchPoller compressedPoller = TraceBatchPoller.start(
 ## 状态规则与异常行为
 
 - 轮询间隔须大于 `0`，观察等待可为 `0`，两者上限均为 1 天；可选传入单调纳秒时钟 `Clock`（在状态锁外读取，抛错会暂停 poller）。
-- 发送字节上限由 `sender` 在编码时强制校验；若队首单条记录超限，会报错保留原记录并进入 `SUSPENDED`。遇到 `BUSY`、`EMPTY` 或异常时，当次排空立即停止，不忙等或自动重试。
+- 发送字节上限由 `sender` 在编码时强制校验；若队首单条记录超限，会报错保留原记录并进入 `SUSPENDED`。遇到 `BUSY`、`EMPTY` 或异常时，当次排空立即停止，不忙等或自动重试。传输抛出 `InterruptedException` 时，还会在评估结束后恢复工作线程的中断标志。
+- `resume()` 在执行器拒绝周期任务时返回 `false`，原因见 `schedulingFailure()`；执行器已关停时不要循环重试。
 - `close()` 会拒绝新周期认领并尝试取消周期句柄，不等待已经认领的在途发送完成，随后清空自身直接持有的 `tracker` 与 `transport` 引用。`ACTIVE` 只表明轮询器内部未暂停/关闭，调用方仍须独立监控执行器自身存活状态（参见 [ScheduledExecutorService 合同](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/ScheduledExecutorService.html) 与 [非阻塞批量预约](nonblocking-trace-delivery.md)）。
 
 ## 显式提前触发（可选）

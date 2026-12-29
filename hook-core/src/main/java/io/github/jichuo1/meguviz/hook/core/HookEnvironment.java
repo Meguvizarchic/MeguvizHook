@@ -33,6 +33,7 @@ import java.lang.reflect.Executable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,8 @@ public final class HookEnvironment implements AutoCloseable {
     private final Map<HookId, CoreRegistration> interruptedReplacements = new LinkedHashMap<HookId, CoreRegistration>();
     private final AtomicLong generations = new AtomicLong(1L);
     private final AtomicBoolean closeRequested = new AtomicBoolean();
+    // Raised by any registration that ended its close without taking this monitor.
+    private final AtomicBoolean registrationClosed = new AtomicBoolean();
     private boolean closed;
     private Thread closeOwner;
 
@@ -576,11 +579,30 @@ public final class HookEnvironment implements AutoCloseable {
     private RegistrationReceipt guardedInstall(HookSpec spec, BackendAdoption adoption, PreparedPayload prepared,
                                                 ResolutionFailureCapture capture, InstallBatch batch) {
         HookId id = checkMutation(spec);
+        releaseClosedRegistrations();
         try {
             activeMutations.add(id);
             return installInternal(spec, adoption, prepared, capture, batch);
         }
         finally { activeMutations.remove(id); }
+    }
+
+    /**
+     * Called under this monitor. Drops registrations closed on their own once their entries are
+     * restored; otherwise their callbacks, targets and loaders would stay reachable until the id is
+     * reused. Unconfirmed and quarantined ids stay, and a closing environment settles its own entries.
+     */
+    private void releaseClosedRegistrations() {
+        if (closed || !registrationClosed.getAndSet(false)) return;
+        Iterator<Map.Entry<HookId, CoreRegistration>> entries = registrations.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<HookId, CoreRegistration> entry = entries.next();
+            CoreRegistration registration = entry.getValue();
+            if (registration.state() != RegistrationState.INSTALLED && !retirementBlocksReuse(registration)
+                    && !interruptedInstalls.contains(entry.getKey())) {
+                entries.remove();
+            }
+        }
     }
 
     private HookId checkMutation(HookSpec spec) {
@@ -765,7 +787,7 @@ public final class HookEnvironment implements AutoCloseable {
         for (Executable target : targets) {
             plans.add(new BoundPlan(spec, target, generation, loaderBefore, epochBefore));
         }
-        CoreRegistration registration = new CoreRegistration(plans, diagnostics);
+        CoreRegistration registration = new CoreRegistration(plans, diagnostics, registrationClosed);
         List<TargetInstallReceipt> targetReceipts = new ArrayList<TargetInstallReceipt>(plans.size());
         int installed = 0;
         if (adoption != null) {
@@ -1001,6 +1023,8 @@ public final class HookEnvironment implements AutoCloseable {
      * Atomically replaces one complete single-target registration with the same logical id.
      * Owner, priority, resolved executable, loader and code epoch must match. MatchPolicy.ALL,
      * partial registrations and implicit close+install are deliberately not supported.
+     * A call that took its framework snapshot before the swap but has not entered the old channel
+     * yet passes through: it runs the original without either generation of callbacks.
      */
     public synchronized RegistrationReceipt replace(HookSpec spec) {
         return guardedReplace(spec, false);
@@ -1173,7 +1197,7 @@ public final class HookEnvironment implements AutoCloseable {
 
         long generation = generations.getAndIncrement();
         BoundPlan plan = new BoundPlan(spec, target, generation, previous.loader(), previous.codeEpoch());
-        CoreRegistration registration = new CoreRegistration(plan, diagnostics);
+        CoreRegistration registration = new CoreRegistration(plan, diagnostics, registrationClosed);
         // Keep direct old.close() serialized through publication, not only through the backend swap.
         synchronized (existing) {
             if (!existing.prepareReplacement(registration)) {
@@ -1288,7 +1312,12 @@ public final class HookEnvironment implements AutoCloseable {
     /** True after a shutdown request or after an ordinary close has been claimed, not proof of cleanup. */
     public boolean isCloseRequested() { return closeRequested.get(); }
 
+    /**
+     * Registrations this environment still owns. One that was closed on its own no longer counts once
+     * its entry is confirmed restored; an unconfirmed one keeps counting and keeps its id blocked.
+     */
     public synchronized int activeRegistrationCount() {
+        releaseClosedRegistrations();
         return registrations.size();
     }
 

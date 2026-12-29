@@ -333,7 +333,7 @@ public final class MeguvizRefMemberResolver implements BatchMemberResolver {
             Executable executable = checkedExecutable(scope, owner, target, expected, token);
             if (executable != null) unique.add(executable);
         }
-        return sortedBySignature(new ArrayList<Executable>(unique));
+        return sortedBySignature(candidates(unique, target));
     }
 
     private List<Executable> collectRaw(CodeScope scope, Class<?> owner, TargetSpec.DescriptorTarget target,
@@ -354,7 +354,7 @@ public final class MeguvizRefMemberResolver implements BatchMemberResolver {
             Executable executable = checkedExecutable(owner, target, expected, member);
             if (executable != null) unique.add(executable);
         }
-        return sortedBySignature(new ArrayList<Executable>(unique));
+        return sortedBySignature(candidates(unique, target));
     }
 
     /**
@@ -378,6 +378,20 @@ public final class MeguvizRefMemberResolver implements BatchMemberResolver {
         }
         String returns = target.returnTypeName();
         return returns == null || JvmTypeNames.mayMatch(descriptor.type().value(), returns);
+    }
+
+    /**
+     * Same rule as ReflectiveMemberResolver: without parameter types a synthetic constructor is dropped
+     * only next to a declared one. Custom queries decide on synthetic members themselves.
+     */
+    private List<Executable> candidates(LinkedHashSet<Executable> unique, TargetSpec.DescriptorTarget target) {
+        List<Executable> all = new ArrayList<Executable>(unique);
+        if (!exactDescriptor || target.kind() != TargetKind.CONSTRUCTOR || target.parameterTypeNames() != null) return all;
+        List<Executable> declared = new ArrayList<Executable>(all.size());
+        for (Executable constructor : all) {
+            if (!constructor.isSynthetic()) declared.add(constructor);
+        }
+        return declared.isEmpty() ? all : declared;
     }
 
     /** Signature order with one key per candidate instead of two per comparison; order unchanged. */

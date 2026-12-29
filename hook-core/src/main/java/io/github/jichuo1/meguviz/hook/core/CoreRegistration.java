@@ -40,6 +40,8 @@ final class CoreRegistration implements HookRegistration {
     private final Map<BoundPlan, BackendHandle> handles = new LinkedHashMap<BoundPlan, BackendHandle>();
     private final InFlightCounter inFlight = new InFlightCounter();
     private final AtomicBoolean closeOnce = new AtomicBoolean();
+    // Raised once a close has ended, so the owning environment knows that it may drop entries.
+    private final AtomicBoolean closedSignal;
     private volatile RegistrationState state = RegistrationState.INSTALLED;
     private volatile CloseReport lastCloseReport;
     // When replacement outcome is unknown, retain both plans/channels and any returned handle.
@@ -54,16 +56,17 @@ final class CoreRegistration implements HookRegistration {
     // An adoption may have committed before publication; retain ownership even if binding fails.
     private BackendHandle pendingAdoptionHandle;
 
-    CoreRegistration(BoundPlan plan, DiagnosticsSink diagnostics) {
-        this(Collections.singletonList(plan), diagnostics);
+    CoreRegistration(BoundPlan plan, DiagnosticsSink diagnostics, AtomicBoolean closedSignal) {
+        this(Collections.singletonList(plan), diagnostics, closedSignal);
     }
 
-    CoreRegistration(List<BoundPlan> plans, DiagnosticsSink diagnostics) {
+    CoreRegistration(List<BoundPlan> plans, DiagnosticsSink diagnostics, AtomicBoolean closedSignal) {
         if (plans.isEmpty()) {
             throw new IllegalArgumentException("at least one bound plan is required");
         }
         this.plans = Collections.unmodifiableList(new ArrayList<BoundPlan>(plans));
         this.diagnostics = diagnostics;
+        this.closedSignal = closedSignal;
     }
 
     DispatchChannel channel(BoundPlan plan, int index) {
@@ -288,6 +291,7 @@ final class CoreRegistration implements HookRegistration {
                     closingInProgress = false;
                     notifyAll();
                 }
+                closedSignal.set(true);
             }
             if (interrupted) current.interrupt();
         }

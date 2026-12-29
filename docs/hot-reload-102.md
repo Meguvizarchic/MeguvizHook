@@ -58,7 +58,7 @@ public void onHotReloaded(HotReloadedParam param) {
 ## 非阻塞请求关闭与重入保护
 
 - 接管期间，`LibXposed102ReloadSession` 会持锁调用框架句柄的检查与替换方法（`close()` 与 `oldHandles()` 同样获取该锁）。若外部回调线程需要避免因请求关闭而互等，可调用 `session.requestClose()`（不加锁、不调用框架、不启动线程），并由另一条不在等待链中的协调路径在 **`onHotReloaded` 返回前** 调用同步 `session.close()`。
-- `isCloseRequested()` 仅表示关闭请求已发起或同步关闭已启动，不能证明接管或清理已结束。若关闭请求先于接管入口检查到达，`oldHandles()` 与签发令牌会拒绝，未经确认的 `env.adopt` 会返回确定未提交的 `FAILED` 回执，不会调用框架替换。
+- `isCloseRequested()` 仅表示关闭请求已发起或同步关闭已启动，不能证明接管或清理已结束。若关闭请求先于接管入口检查到达，`oldHandles()` 与签发令牌会拒绝，用尚未尝试过的令牌调用 `env.adopt` 会返回确定未提交的 `FAILED` 回执，不会调用框架替换；同步 `close()` 之后也是如此。此时旧 Hook 仍然生效，不要直接改用 `install` 安装同一逻辑，否则新旧两份会同时存在；应先由模块显式处理旧句柄。
 - 若框架在检查旧句柄时重入关闭了同一个 `session` 且令牌尚未调用替换，SDK 会判定本次接管确定未提交；若该令牌在嵌套调用中已尝试替换，外层则按未知结果保守隔离，不再重复替换。
 
 ## 失败处理与结果语义

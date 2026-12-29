@@ -559,6 +559,58 @@ public final class TraceBatchPollerTest {
         } finally { scheduler.shutdownNow(); f.close(); }
     }
 
+    @Test public void resumeReportsWhetherTheExecutorAcceptedTheTask() throws Throwable {
+        Fixture f = new Fixture();
+        ManualScheduler scheduler = new ManualScheduler();
+        try {
+            f.add();
+            scheduler.rejection = new RejectedExecutionException("first");
+            TraceBatchPoller p = TraceBatchPoller.start(scheduler, f.tracker, events -> 1,
+                    1, 1, 1, 0, TimeUnit.SECONDS);
+            RejectedExecutionException again = new RejectedExecutionException("again");
+            scheduler.rejection = again;
+            assertFalse(p.resume());
+            assertEquals(TraceBatchPoller.State.SUSPENDED, p.state());
+            assertSame(again, p.schedulingFailure());
+            scheduler.rejection = null;
+            assertTrue(p.resume());
+            scheduler.fire();
+            assertEquals(0, f.tracker.pendingCount());
+            p.close();
+        } finally { scheduler.shutdownNow(); f.close(); }
+    }
+
+    @Test public void interruptedDeliverySuspendsAndRestoresTheInterrupt() throws Throwable {
+        Fixture f = new Fixture();
+        ManualScheduler scheduler = new ManualScheduler();
+        ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1);
+        try {
+            f.add();
+            InterruptedException interruption = new InterruptedException("transport interrupted");
+            TraceBatchPoller p = TraceBatchPoller.start(scheduler, f.tracker, events -> { throw interruption; },
+                    1, 1, 1, 0, TimeUnit.SECONDS);
+            scheduler.fire();
+            assertTrue("the worker keeps its interrupt", Thread.interrupted());
+            assertEquals(TraceBatchPoller.State.SUSPENDED, p.state());
+            assertSame(interruption, p.lastFailure());
+            assertEquals(1, f.tracker.pendingCount());
+            p.close();
+
+            TraceBatchPoller pooled = TraceBatchPoller.start(pool, f.tracker, events -> { throw interruption; },
+                    1, 1, 1, 0, TimeUnit.SECONDS);
+            for (int i = 0; i < 500 && pooled.state() != TraceBatchPoller.State.SUSPENDED; i++) Thread.sleep(10);
+            assertEquals(TraceBatchPoller.State.SUSPENDED, pooled.state());
+            assertFalse("a pool clears it before the next task",
+                    pool.submit(() -> Thread.currentThread().isInterrupted()).get(5, TimeUnit.SECONDS));
+            pooled.close();
+        } finally {
+            Thread.interrupted();
+            pool.shutdownNow();
+            scheduler.shutdownNow();
+            f.close();
+        }
+    }
+
     @Test public void busyKeepsQueueForNextTick() throws Throwable {
         Fixture f = new Fixture();
         ManualScheduler scheduler = new ManualScheduler();

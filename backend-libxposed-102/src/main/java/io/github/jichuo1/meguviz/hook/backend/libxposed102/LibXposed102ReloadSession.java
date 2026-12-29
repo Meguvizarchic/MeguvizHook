@@ -132,12 +132,12 @@ public final class LibXposed102ReloadSession implements AutoCloseable {
         @Override
         public BackendHandle replace(BoundPlan plan, DispatchChannel channel) throws BackendInstallException {
             synchronized (LibXposed102ReloadSession.this) {
-                if (closed || attempted) {
-                    throw new IllegalStateException("reload token expired or already attempted; handle state is unknown");
+                if (attempted) {
+                    throw new IllegalStateException("reload token was already attempted; handle state is unknown");
                 }
                 if (closeRequested) {
-                    // No target check or framework replacement has run on this attempt.
-                    throw new BackendInstallException("reload session close is requested; adoption was not attempted");
+                    // Also covers a completed close: no framework replacement ever ran for this token.
+                    throw new BackendInstallException("reload session is closed or closing; adoption was not attempted");
                 }
                 if (plan.spec().errorPolicy() != expectedOldPolicy) {
                     throw new BackendInstallException("new policy must match the caller-declared old framework policy");

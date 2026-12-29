@@ -31,7 +31,8 @@ public final class TraceBatchDispatcher {
      * then throw, so the failure alone does not prove that transport side effects did not occur.
      * If the task has not started when the failure is handled, it is terminally failed and cannot
      * run later. If it already started, its actual result or failure remains observable. Fatal VM
-     * events propagate on the calling thread.
+     * events propagate on the calling thread. As with FutureTask, an InterruptedException from the
+     * transport is kept as the failure and the interrupt status of the worker is not restored.
      */
     public static Attempt submit(Executor executor, CallbackExceptionTracker tracker,
                                  CallbackExceptionTracker.BatchTransport transport, int limit) {

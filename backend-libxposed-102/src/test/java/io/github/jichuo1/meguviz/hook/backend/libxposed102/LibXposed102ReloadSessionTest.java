@@ -184,10 +184,8 @@ public class LibXposed102ReloadSessionTest {
         session.close();
         assertNull("a retained closed session must not retain the identity index", index.get(session));
         session.close();
-        try {
-            env.adopt(spec("reload.closed", stub.target, new AtomicInteger()), token);
-            fail("expired token accepted");
-        } catch (IllegalStateException expected) { }
+        assertEquals(RegistrationReceipt.Status.FAILED,
+                env.adopt(spec("reload.closed", stub.target, new AtomicInteger()), token).status());
         try { session.oldHandles(); fail("closed session exposed handles"); }
         catch (IllegalStateException expected) { }
         env.close();

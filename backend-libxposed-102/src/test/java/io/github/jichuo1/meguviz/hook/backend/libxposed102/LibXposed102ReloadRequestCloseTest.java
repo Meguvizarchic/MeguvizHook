@@ -99,7 +99,7 @@ public final class LibXposed102ReloadRequestCloseTest {
         assertEquals(1, stub.newUnhooks.get());
     }
 
-    @Test public void requestBeforeClaimIsKnownUncommittedButClosedTokenStillThrows() throws Exception {
+    @Test public void requestOrCloseBeforeClaimIsKnownUncommitted() throws Exception {
         Stub stub = new Stub();
         LibXposed102Backend backend = stub.backend();
         HookEnvironment env = HookEnvironment.create(backend);
@@ -121,11 +121,24 @@ public final class LibXposed102ReloadRequestCloseTest {
                     env.adopt(spec("reload.request.first", stub.target), token).status());
             assertEquals(0, stub.replacements.get());
             session.close();
-            assertThrows(IllegalStateException.class,
-                    () -> env.adopt(spec("reload.request.closed", stub.target), token));
+            // The token was never attempted, so a completed close is just as certain.
+            assertEquals(RegistrationReceipt.Status.FAILED,
+                    env.adopt(spec("reload.request.closed", stub.target), token).status());
             assertEquals(0, stub.replacements.get());
             assertEquals(0, stub.oldUnhooks.get());
             assertEquals(0, stub.newUnhooks.get());
+
+            LibXposed102ReloadSession fresh = new LibXposed102ReloadSession(backend, stub.param());
+            BackendAdoption used = fresh.adoption(stub.old);
+            RegistrationReceipt retry = env.adopt(spec("reload.request.closed", stub.target), used);
+            assertEquals(RegistrationReceipt.Status.INSTALLED, retry.status());
+            fresh.close();
+            // Once attempted, a token stays an unknown outcome even after its session closed.
+            assertThrows(IllegalStateException.class,
+                    () -> env.adopt(spec("reload.request.used", stub.target), used));
+            assertEquals(1, stub.replacements.get());
+            assertEquals(CloseReport.EntryRestoration.RESTORED,
+                    retry.registration().close().entryRestoration());
         } finally {
             session.close();
             env.close();
