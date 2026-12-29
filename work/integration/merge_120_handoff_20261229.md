@@ -1,6 +1,6 @@
 # 1.2.0 合入 main 工作区：进度交接（2026-12-29）
 
-已提交到分支 `optimize/post-1.2.0` 并只推送到 GitHub；`main` 未改，未发版。release 工作区只读，未改动。真机做过两轮功能 cell，见下文；两轮都早于“六部审查后的修改”一节。
+已提交到分支 `optimize/post-1.2.0` 并只推送到 GitHub；`main` 未改，未发版。release 工作区只读，未改动。真机功能 cell 的最近一轮对应源码 `2101b0b`，见下文“最终候选 r3”。
 
 ## 已完成
 
@@ -75,7 +75,10 @@
 
 - 1.2.3 候选包（未签名、未上传）：`build/central-candidate-1.2.3-20261229`，版本来自新的默认值。`central-consumer` 的 `gradle` / `pom` 模式通过。`dex-ref-hook-consumer` 固定使用 `meguviz-bom:1.2.0`，因此用同一源码的本地演练包 `build/local-rehearsal-1.2.3src-20261229`（版本号 1.2.0，禁止上传）验证，两种模式通过；两份包 8 个模块的 class 逐个一致。上面的 wave3 候选包早于后续修复，不再使用。日志在 `work/evidence/local/release-1.2.3-20261229/`。
 - `copyOf` 改动（`80a9f75`）之后重新生成的候选包为 `build/central-candidate-1.2.3-r2-20261229`，取代上一条中的候选包；演练包为 `build/local-rehearsal-1.2.3src-r2-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过，两份包 8 个模块的 class 逐个一致。日志在 `work/evidence/local/release-1.2.3-r2-20261229/`。
-- 只有 before 且未写参数的注册改走 `proceed()`，避开 LSPosed 2.2.2 在 `proceed(args)` 中的多余开销；真机 B02 每次调用 1316.5 → 1187.3 ns，B01、B04 无可分辨变化。BIL 默认的单 `before` 只读不写时可直接受益。r2 候选包不含此改动，须重新生成。数据见 `docs/research/device-performance-plan.md`，原始记录在 `work/evidence/local/loop-aa-1.2.3-20261229/compare-last-reader-*`。
+- 只有 before 且未写参数的注册改走 `proceed()`，避开 LSPosed 2.2.2 在 `proceed(args)` 中的多余开销；真机 B02 每次调用 1316.5 → 1187.3 ns，B01、B04 无可分辨变化。BIL 默认的单 `before` 只读不写时可直接受益。r2 候选包不含此改动，由下面的 r3 取代。数据见 `docs/research/device-performance-plan.md`，原始记录在 `work/evidence/local/loop-aa-1.2.3-20261229/compare-last-reader-*`。
+- 最终候选 r3（未签名、未上传）：`build/central-candidate-1.2.3-r3-20261229`，源码与 `2101b0b` 一致；演练包为 `build/local-rehearsal-1.2.3src-r3-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过；与 r2 相比只有 `hook-core` 的 6 个 class 变化。日志在 `work/evidence/local/release-1.2.3-r3-20261229/`。
+- 同一源码的检查：JDK 25 上 CI 测试清单、`apiCheck`、`lint` 通过，共 1062 项测试，无失败；远端 `Verify` `52456930425`（`b81bcca`，JDK 27）全部步骤通过。
+- 同一源码的真机功能 cell（PMA110，LSPosed 2.2.2 / API 102）：两后端核验退出码 0，102 run `ceb47356-4efe-4e1d-9b22-d04fc9d6326d`，101 run `773494b2-2619-4cb3-a7fb-c1312ecaca80`，证据在 `work/evidence/local/device-20261229-PMA110-cell-1.2.3-r3/`。cell 不读写参数，因此另用 101 后端跑 B01、B02、B04 各 20 组，校验和全部正确；102 后端由新旧对比批次覆盖。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。测试包已卸载，其他模块状态不变。
 - 发布 1.2.3 前须处理 BOM：已发布的 `meguviz-bom:1.2.0` 仍管理 1.2.0，候选包中没有 BOM。
 
 - 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
