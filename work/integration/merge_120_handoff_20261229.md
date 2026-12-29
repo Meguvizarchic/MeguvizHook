@@ -105,12 +105,22 @@
 - 远端 `Verify`（JDK 27）：`52483848360`（`058971f`）与 `52485937519`（`56811fa`）两个任务均通过。
 - 真机（PMA110，LSPosed 2.2.2 / API 102，源码 `56811fa`）：与 r3 的模块交替对比没有变慢，数据见 `docs/research/device-performance-plan.md`；101 后端 B01、B02、B04 各 20 组校验和正确；两后端功能 cell 各 15 项通过，102 run `f578d5bd-9b92-411e-a159-d18e4d1c704e`，101 run `bf6e487a-5b9d-4127-9e3e-5e97c38ed5be`。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。测试包已卸载，其他模块状态不变。证据在 `work/evidence/local/compare-java17-r4-20261229/` 与 `work/evidence/local/device-20261229-PMA110-cell-1.2.3-r4/`。
 
+### 远端模拟器（2026-12-29）
+
+以下均在远端 `Verify` run `52498227477`（`d9db92c`，JDK 27）中完成，6 个任务全部通过。r4 之后发布模块的源码没有变化，因此 r4 不必重新生成。
+
+- 合同测试：新增不发布的 `android-runtime-tests` 模块，直接引用现有测试源码，在 Android 8.1（API 27）与 Android 16（API 36）上各通过 656 项。`tools/ci/check_android_runtime_tests.py` 逐项核对应跑的用例都已执行；排除的用例与原因列在该模块的 `build.gradle.kts`。这部分没有 Xposed 框架，不代表真实拦截。
+- 首轮有两个用例失败，原因都在测试：等待回收的循环把被检查的引用留在自己的栈帧里；Android 8.1 的 `System.gc()` 只在刚执行过终结时才回收。改用 `Runtime.getRuntime().gc()` 后通过，库代码未改。去掉库中的释放调用后，释放用例仍会失败。
+- 真实拦截：`tools/device-cell/run_emulator_cell.py` 在 API 34 模拟器上安装固定版本的框架，两后端各 15 项检查通过。101 后端运行在 Vector 2.1（原生 API 101），run `aee42100-8056-48b7-893a-d06a0b045769`；102 后端运行在 Vector 2.2（原生 API 102），run `e2771598-9ee0-4a36-a9b9-8121bcfb97d1`。下载日志后在本地重新核验，结果一致，证据在 `work/evidence/local/ci-52498227477/`（仅本地）。
+- 11 月 1 日也在 Vector 2.1 上通过过一次，但那是旧协议的 7 项检查，期望替换被拒绝，不能代表现在的后端；此前“原生 101 从未验证”的说法不准确。
+- 工具测试：`tools/device-cell` 增至 27 项，`tools/ci` 增至 10 项，均通过。
+
 ## 未验证
 
 - `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
 - CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。分支 `optimize/post-1.2.0` 首次 `Verify`（`52436997965`）因 JDK 27 的 `[serial]` 警告失败，`60d8114` 修复后 `52438744549` 全部步骤通过，合规检查 `52438748539` 也通过。
 - 真实框架下的 A0/A2 正式对照。
-- 当前 101 后端在原生 API 101 框架上的行为。11 月 1 日在 Vector 2.1（API 101）模拟器上通过过一次，记录为 `work/integration/round26_api101_system_injection_cell.json`（仅本地），但那是旧协议的 7 项检查，期望替换被拒绝，也不含 after、before+after、around 等形状，不能代表现在的后端。已新增 `tools/device-cell/run_emulator_cell.py` 与 `Verify` 的 `framework-cell` 任务来补这一项，结果以远端运行为准。
+- 原生 API 101 框架只在模拟器上验证过，没有真机；Android 8.1 只跑过不含框架的合同测试。
 
 ## 待办
 
