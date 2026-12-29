@@ -9,11 +9,14 @@
 package io.github.jichuo1.meguviz.hook.core;
 
 import io.github.jichuo1.meguviz.hook.api.AfterCallback;
+import io.github.jichuo1.meguviz.hook.api.ArgsAfterCallback;
+import io.github.jichuo1.meguviz.hook.api.ArgsBeforeCallback;
 import io.github.jichuo1.meguviz.hook.api.AroundCallback;
 import io.github.jichuo1.meguviz.hook.api.BeforeCallback;
 import io.github.jichuo1.meguviz.hook.api.HookId;
 import io.github.jichuo1.meguviz.hook.api.HookInvocation;
 import io.github.jichuo1.meguviz.hook.api.InvocationResult;
+import io.github.jichuo1.meguviz.hook.api.MutableArgsBeforeCallback;
 
 import java.util.AbstractCollection;
 import java.util.Arrays;
@@ -163,6 +166,49 @@ public final class CallbackExceptionTracker {
      * Multiple wrapped after callbacks can record the same throwable separately.
      */
     public AfterCallback after(AfterCallback callback, boolean observeThrowable) {
+        Objects.requireNonNull(callback, "callback");
+        return (invocation, result) -> {
+            if (observeThrowable) observeResult(invocation, result);
+            try {
+                callback.after(invocation, result);
+            } catch (Throwable failure) {
+                capture(invocation, Stage.AFTER, failure);
+                throw failure;
+            }
+        };
+    }
+
+    /**
+     * {@link #before} for {@code HookSpec.Builder.beforeArgs}. Named separately because an overload
+     * would make implicitly typed lambdas ambiguous.
+     */
+    public ArgsBeforeCallback beforeArgs(ArgsBeforeCallback callback) {
+        Objects.requireNonNull(callback, "callback");
+        return invocation -> {
+            try {
+                callback.before(invocation);
+            } catch (Throwable failure) {
+                capture(invocation, Stage.BEFORE, failure);
+                throw failure;
+            }
+        };
+    }
+
+    /** {@link #before} for {@code HookSpec.Builder.beforeMutableArgs}. */
+    public MutableArgsBeforeCallback beforeMutableArgs(MutableArgsBeforeCallback callback) {
+        Objects.requireNonNull(callback, "callback");
+        return invocation -> {
+            try {
+                callback.before(invocation);
+            } catch (Throwable failure) {
+                capture(invocation, Stage.BEFORE, failure);
+                throw failure;
+            }
+        };
+    }
+
+    /** {@link #after} for {@code HookSpec.Builder.afterArgs}. */
+    public ArgsAfterCallback afterArgs(ArgsAfterCallback callback, boolean observeThrowable) {
         Objects.requireNonNull(callback, "callback");
         return (invocation, result) -> {
             if (observeThrowable) observeResult(invocation, result);

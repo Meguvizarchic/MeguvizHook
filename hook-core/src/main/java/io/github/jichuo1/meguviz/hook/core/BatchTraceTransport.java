@@ -9,6 +9,7 @@
 package io.github.jichuo1.meguviz.hook.core;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -52,31 +53,116 @@ public final class BatchTraceTransport {
                 ? (JsonLineTraceTransport.SlicedRecordWriter) writer : null;
         return events -> {
             Objects.requireNonNull(events, "events");
-            // Records are encoded straight into one per-call frame buffer (no per-record arrays).
-            // Iteration, getter calls, fit decisions and the resulting bytes are unchanged.
             JsonLineTraceTransport.Utf8 frame = JsonLineTraceTransport.Utf8.bounded(INITIAL_FRAME_BYTES, maxFrameBytes);
-            frame.skip(HEADER_BYTES);
-            int count = 0;
-            for (CallbackExceptionTracker.Event event : events) {
-                if (count == maxRecords || maxFrameBytes - frame.size() < 5) break;
-                frame.beginRecord();
-                JsonLineTraceTransport.write(frame, event, includeMessage, maxFrames);
-                // A record fits only if it ends within maxFrameBytes; for the first record this is
-                // the same as fitting an otherwise empty frame.
-                if (!frame.endRecord()) {
-                    if (count == 0) throw new IllegalArgumentException("trace record does not fit batch frame");
-                    break;
-                }
-                count++;
-            }
-            if (count == 0) throw new IllegalArgumentException("empty batch");
-            byte[] buffer = frame.buffer();
-            putInt(buffer, 0, MAGIC);
-            putInt(buffer, 4, count);
-            if (sliced != null) sliced.writeRecord(buffer, 0, frame.size());
-            else writer.writeRecord(frame.finish());
-            return count;
+            return sendFrame(events, frame, writer, sliced, includeMessage, maxFrames,
+                    maxFrameBytes, maxRecords, false);
         };
+    }
+
+    /**
+     * Metadata-only session: message excluded, no stack frames collected, 64 KiB frame limit and
+     * at most 1024 records per frame. This is an explicit opt-in; no sender default changes.
+     */
+    public static Session newSession(JsonLineTraceTransport.RecordWriter writer) {
+        return newSession(writer, false, 0, MAX_FRAME_BYTES, MAX_RECORDS);
+    }
+
+    /**
+     * Explicit reusable batch encoder owned by the current thread. It retains only bounded byte
+     * storage (less than 68 KiB at the largest frame limit), never input events or Throwables.
+     * Close it on its owner thread to release that storage and the writer. No worker is created.
+     * Existing {@link #sender} calls remain stateless and independent across threads.
+     */
+    public static Session newSession(JsonLineTraceTransport.RecordWriter writer, boolean includeMessage,
+                                     int maxFrames, int maxFrameBytes, int maxRecords) {
+        Objects.requireNonNull(writer, "writer");
+        checkBounds(maxFrameBytes, maxRecords);
+        if (maxFrames < 0 || maxFrames > 32) throw new IllegalArgumentException("maxFrames must be 0..32");
+        return new Session(writer, includeMessage, maxFrames, maxFrameBytes, maxRecords);
+    }
+
+    /**
+     * Sequential batch encoding with the same bytes and largest accepted prefix as {@link #sender}.
+     * A sliced writer borrows this session's buffer only during its call; an ordinary writer always
+     * receives an independent exact-length array it may retain. Reentrant or cross-thread use is
+     * rejected before the buffer changes. A writer failure is propagated without retry; it can
+     * follow external side effects and does not prove the batch was not accepted.
+     */
+    public static final class Session implements CallbackExceptionTracker.BatchTransport, AutoCloseable {
+        private final Thread owner = Thread.currentThread();
+        private JsonLineTraceTransport.RecordWriter writer;
+        private JsonLineTraceTransport.SlicedRecordWriter sliced;
+        private final boolean includeMessage;
+        private final int maxFrames;
+        private final int maxFrameBytes;
+        private final int maxRecords;
+        private JsonLineTraceTransport.Utf8 frame;
+        private boolean busy;
+        private boolean closed;
+
+        private Session(JsonLineTraceTransport.RecordWriter writer, boolean includeMessage,
+                        int maxFrames, int maxFrameBytes, int maxRecords) {
+            this.writer = writer;
+            this.sliced = writer instanceof JsonLineTraceTransport.SlicedRecordWriter
+                    ? (JsonLineTraceTransport.SlicedRecordWriter) writer : null;
+            this.includeMessage = includeMessage;
+            this.maxFrames = maxFrames;
+            this.maxFrameBytes = maxFrameBytes;
+            this.maxRecords = maxRecords;
+        }
+
+        private void checkOwner() {
+            if (Thread.currentThread() != owner) throw new IllegalStateException("batch session belongs to another thread");
+        }
+
+        @Override public int sendBatch(List<CallbackExceptionTracker.Event> events) throws Exception {
+            checkOwner();
+            if (closed) throw new IllegalStateException("batch session is closed");
+            if (busy) throw new IllegalStateException("batch session is already in use");
+            Objects.requireNonNull(events, "events");
+            busy = true;
+            try {
+                if (frame == null) frame = JsonLineTraceTransport.Utf8.bounded(INITIAL_FRAME_BYTES, maxFrameBytes);
+                else frame.reset();
+                return sendFrame(events, frame, writer, sliced, includeMessage, maxFrames,
+                        maxFrameBytes, maxRecords, true);
+            } finally {
+                busy = false;
+            }
+        }
+
+        @Override public void close() {
+            checkOwner();
+            if (busy) throw new IllegalStateException("batch session is already in use");
+            closed = true;
+            frame = null;
+            writer = null;
+            sliced = null;
+        }
+    }
+
+    private static int sendFrame(List<CallbackExceptionTracker.Event> events, JsonLineTraceTransport.Utf8 frame,
+            JsonLineTraceTransport.RecordWriter writer, JsonLineTraceTransport.SlicedRecordWriter sliced,
+            boolean includeMessage, int maxFrames, int maxFrameBytes, int maxRecords, boolean reusable) throws Exception {
+        frame.skip(HEADER_BYTES);
+        int count = 0;
+        for (CallbackExceptionTracker.Event event : events) {
+            if (count == maxRecords || maxFrameBytes - frame.size() < 5) break;
+            frame.beginRecord();
+            JsonLineTraceTransport.write(frame, event, includeMessage, maxFrames);
+            if (!frame.endRecord()) {
+                if (count == 0) throw new IllegalArgumentException("trace record does not fit batch frame");
+                break;
+            }
+            count++;
+        }
+        if (count == 0) throw new IllegalArgumentException("empty batch");
+        byte[] buffer = frame.buffer();
+        putInt(buffer, 0, MAGIC);
+        putInt(buffer, 4, count);
+        if (sliced != null) sliced.writeRecord(buffer, 0, frame.size());
+        else writer.writeRecord(reusable ? Arrays.copyOf(buffer, frame.size()) : frame.finish());
+        return count;
     }
 
     /**
@@ -128,41 +214,80 @@ public final class BatchTraceTransport {
         return Objects.requireNonNull(session, "session").decodingWriter(receiver);
     }
 
+    /**
+     * Validates an entire batch frame, then visits its records in order as synchronous slices.
+     * Keep the input frame unchanged throughout the call. The downstream writer borrows the
+     * bytes until it returns; use {@link #receiver} for independently owned records or a
+     * single batch callback. A writer failure stops delivery and is propagated to the caller.
+     * Records accepted before a failure may already have side effects.
+     */
+    public static JsonLineTraceTransport.SlicedRecordWriter slicedReceiver(
+            JsonLineTraceTransport.SlicedRecordWriter writer, int maxFrameBytes, int maxRecords) {
+        Objects.requireNonNull(writer, "writer");
+        checkBounds(maxFrameBytes, maxRecords);
+        return (incoming, offset, length) -> writeSlices(incoming, offset,
+                validateLengths(incoming, offset, length, maxFrameBytes, maxRecords), writer);
+    }
+
+    /** A synchronous callback for one validated batch. Do not retain the batch after return. */
+    public interface SlicedBatchWriter {
+        void writeBatch(SlicedBatch batch) throws Exception;
+    }
+
+    /** Validated record boundaries over a frame borrowed for one batch callback. */
+    public static final class SlicedBatch {
+        private final byte[] frame;
+        private final int offset;
+        private final int[] lengths;
+
+        private SlicedBatch(byte[] frame, int offset, int[] lengths) {
+            this.frame = frame;
+            this.offset = offset;
+            this.lengths = lengths;
+        }
+
+        public int size() { return lengths.length; }
+        public int recordLength(int index) { return lengths[index]; }
+
+        /** Visit each record in order without retaining or modifying the borrowed bytes. */
+        public void writeRecords(JsonLineTraceTransport.SlicedRecordWriter writer) throws Exception {
+            writeSlices(frame, offset, lengths, Objects.requireNonNull(writer, "writer"));
+        }
+    }
+
+    /**
+     * Validate a frame before calling the writer once with a borrowed batch. Keep the frame
+     * unchanged until the writer returns. Useful when a sink handles several records with one
+     * resource, such as an append stream. Writer failure is propagated without retry.
+     */
+    public static JsonLineTraceTransport.SlicedRecordWriter slicedBatchReceiver(
+            SlicedBatchWriter writer, int maxFrameBytes, int maxRecords) {
+        Objects.requireNonNull(writer, "writer");
+        checkBounds(maxFrameBytes, maxRecords);
+        return (incoming, offset, length) -> writer.writeBatch(new SlicedBatch(incoming, offset,
+                validateLengths(incoming, offset, length, maxFrameBytes, maxRecords)));
+    }
+
+    private static void writeSlices(byte[] frame, int offset, int[] lengths,
+            JsonLineTraceTransport.SlicedRecordWriter writer) throws Exception {
+        int position = offset + HEADER_BYTES;
+        for (int recordLength : lengths) {
+            position += 4;
+            writer.writeRecord(frame, position, recordLength);
+            position += recordLength;
+        }
+    }
+
     private static JsonLineTraceTransport.RecordWriter receiverInternal(BatchWriter writer,
             int maxFrameBytes, int maxRecords) {
         Objects.requireNonNull(writer, "writer");
         checkBounds(maxFrameBytes, maxRecords);
         return incoming -> {
             Objects.requireNonNull(incoming, "frame");
-            if (incoming.length < HEADER_BYTES || incoming.length > maxFrameBytes) {
-                throw new IllegalArgumentException("invalid batch frame");
-            }
-            // Every input byte is read exactly once: header and length words into locals/lengths,
-            // record bytes into their own arrays. Validation and output therefore use one
-            // consistent view, as with a whole-frame snapshot, without copying the frame twice.
-            if (readInt(incoming, 0) != MAGIC) throw new IllegalArgumentException("invalid batch frame");
-            int count = readInt(incoming, 4);
-            if (count < 1 || count > maxRecords || count > (incoming.length - HEADER_BYTES) / 5) {
-                throw new IllegalArgumentException("invalid batch count");
-            }
-            // First pass rejects truncation, overflow and trailing data before allocating records.
-            int[] lengths = new int[count];
+            int[] lengths = validateLengths(incoming, 0, incoming.length, maxFrameBytes, maxRecords);
+            List<byte[]> records = new ArrayList<byte[]>(lengths.length);
             int position = HEADER_BYTES;
-            for (int i = 0; i < count; i++) {
-                if (incoming.length - position < 4) throw new IllegalArgumentException("truncated batch");
-                int length = readInt(incoming, position);
-                position += 4;
-                if (length < 1 || length > incoming.length - position) {
-                    throw new IllegalArgumentException("invalid batch record length");
-                }
-                lengths[i] = length;
-                position += length;
-            }
-            if (position != incoming.length) throw new IllegalArgumentException("trailing batch data");
-            List<byte[]> records = new ArrayList<byte[]>(count);
-            position = HEADER_BYTES;
-            for (int i = 0; i < count; i++) {
-                int length = lengths[i];
+            for (int length : lengths) {
                 position += 4;
                 byte[] record = new byte[length];
                 System.arraycopy(incoming, position, record, 0, length);
@@ -171,6 +296,35 @@ public final class BatchTraceTransport {
             }
             writer.writeBatch(Collections.unmodifiableList(records));
         };
+    }
+
+    /** Capture validated length words once before any record is delivered. */
+    private static int[] validateLengths(byte[] frame, int offset, int length,
+            int maxFrameBytes, int maxRecords) {
+        Objects.requireNonNull(frame, "frame");
+        if (length < HEADER_BYTES || length > maxFrameBytes || offset < 0 || offset > frame.length - length) {
+            throw new IllegalArgumentException("invalid batch frame");
+        }
+        if (readInt(frame, offset) != MAGIC) throw new IllegalArgumentException("invalid batch frame");
+        int count = readInt(frame, offset + 4);
+        if (count < 1 || count > maxRecords || count > (length - HEADER_BYTES) / 5) {
+            throw new IllegalArgumentException("invalid batch count");
+        }
+        int[] lengths = new int[count];
+        int position = offset + HEADER_BYTES;
+        int end = offset + length;
+        for (int i = 0; i < count; i++) {
+            if (end - position < 4) throw new IllegalArgumentException("truncated batch");
+            int recordLength = readInt(frame, position);
+            position += 4;
+            if (recordLength < 1 || recordLength > end - position) {
+                throw new IllegalArgumentException("invalid batch record length");
+            }
+            lengths[i] = recordLength;
+            position += recordLength;
+        }
+        if (position != end) throw new IllegalArgumentException("trailing batch data");
+        return lengths;
     }
 
     private static void checkBounds(int maxFrameBytes, int maxRecords) {

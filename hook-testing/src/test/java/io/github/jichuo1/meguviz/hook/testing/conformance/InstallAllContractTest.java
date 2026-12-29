@@ -312,12 +312,16 @@ public final class InstallAllContractTest {
         ordinaryAfterPrimary.closeFailure = new IllegalStateException("close bug");
         ordinaryAfterPrimary.failOn = "add";
         ordinaryAfterPrimary.failure = new IllegalArgumentException("resolver bug");
-        HookEnvironment fourth = HookEnvironment.create(FakeBackend.create(), ordinaryAfterPrimary);
+        List<DiagnosticsSink.Event> afterPrimary = new ArrayList<DiagnosticsSink.Event>();
+        HookEnvironment fourth = HookEnvironment.create(FakeBackend.create(), ordinaryAfterPrimary, afterPrimary::add);
         try {
             Throwable thrown = TestSupport.capture(() -> fourth.installAll(Collections.singletonList(
                     spec("ordinary.primary", method("add", "int", "int")))));
             assertSame(ordinaryAfterPrimary.failure, thrown);
             assertSame(ordinaryAfterPrimary.closeFailure, thrown.getSuppressed()[0]);
+            assertEquals("a suppressed close failure is still reported", 1, afterPrimary.size());
+            assertEquals(DiagnosticsSink.Event.Kind.BACKEND_FAILURE, afterPrimary.get(0).kind());
+            assertSame(ordinaryAfterPrimary.closeFailure, afterPrimary.get(0).failure());
         } finally { fourth.close(); }
     }
 
@@ -404,6 +408,26 @@ public final class InstallAllContractTest {
             assertTrue(receipts.get(0).isInstalled());
             assertTrue(receipts.get(1).isInstalled());
             assertEquals(2, calls.get());
+        } finally { env.close(); }
+    }
+
+    @Test public void contractBreakingResolverFailsOnlyItsOwnInstall() {
+        FakeBackend backend = FakeBackend.create();
+        MemberResolver broken = (descriptor, loader) -> {
+            if (descriptor.memberName().equals("add")) return null;
+            List<Executable> found = new ReflectiveMemberResolver().resolve(descriptor, loader);
+            return descriptor.memberName().equals("concat") ? Arrays.asList(found.get(0), null) : found;
+        };
+        HookEnvironment env = HookEnvironment.create(backend, broken);
+        try {
+            List<RegistrationReceipt> receipts = env.installAll(Arrays.asList(
+                    spec("broken.null-list", method("add", "int", "int")),
+                    spec("broken.null-member", method("concat", "java.lang.String", "java.lang.String")),
+                    spec("broken.unaffected", method("noArguments"))));
+            assertEquals(RegistrationReceipt.Status.FAILED, receipts.get(0).status());
+            assertEquals(RegistrationReceipt.Status.FAILED, receipts.get(1).status());
+            assertTrue(receipts.get(2).isInstalled());
+            assertFalse(backend.isHooked(TestSupport.method("concat", String.class, String.class)));
         } finally { env.close(); }
     }
 

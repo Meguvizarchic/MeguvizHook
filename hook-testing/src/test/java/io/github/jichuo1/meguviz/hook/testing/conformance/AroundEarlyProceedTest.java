@@ -8,8 +8,11 @@
 
 package io.github.jichuo1.meguviz.hook.testing.conformance;
 
+import io.github.jichuo1.meguviz.hook.api.AroundInvocation;
 import io.github.jichuo1.meguviz.hook.api.CallOutcome;
 import io.github.jichuo1.meguviz.hook.api.HookContractException;
+import io.github.jichuo1.meguviz.hook.api.HookSpec;
+import io.github.jichuo1.meguviz.hook.api.MutableArgsInvocation;
 import io.github.jichuo1.meguviz.hook.core.HookEnvironment;
 import io.github.jichuo1.meguviz.hook.testing.FakeBackend;
 
@@ -145,6 +148,85 @@ public class AroundEarlyProceedTest {
                 environment.close();
             }
         }
+    }
+
+    @Test
+    public void earlyOutcomeSetWhileDownstreamRunsWinsOverTheDownstreamOutcome() throws Throwable {
+        Executable echo = AroundEarlyProceedTest.class.getDeclaredMethod("echo", Object.class);
+        RuntimeException early = new RuntimeException("early");
+        RuntimeException originalFailure = new RuntimeException("original");
+        for (Object explicit : new Object[]{"early", null, early}) {
+            for (boolean downstreamThrows : new boolean[]{false, true}) {
+                String label = "explicit=" + explicit + " downstreamThrows=" + downstreamThrows;
+                AtomicReference<AroundInvocation> borrowed = new AtomicReference<AroundInvocation>();
+                AtomicReference<CallOutcome.State> during = new AtomicReference<CallOutcome.State>();
+                AtomicReference<CallOutcome.State> after = new AtomicReference<CallOutcome.State>();
+                AtomicReference<CallOutcome> proceeded = new AtomicReference<CallOutcome>();
+                FakeBackend backend = FakeBackend.create();
+                backend.onTarget(echo, (receiver, args) -> {
+                    AroundInvocation active = borrowed.get();
+                    during.set(active.proceedState());
+                    if (explicit == early) active.setEarlyThrowable(early);
+                    else active.setEarlyResult(explicit);
+                    if (downstreamThrows) throw originalFailure;
+                    return args[0];
+                });
+                HookEnvironment environment = HookEnvironment.create(backend);
+                try {
+                    TestSupport.installOrFail(environment, TestSupport.spec("around.early.during.proceed", echo)
+                            .around(invocation -> {
+                                borrowed.set(invocation);
+                                proceeded.set(invocation.proceed());
+                                after.set(invocation.proceedState());
+                            }).build());
+                    if (explicit == early) {
+                        assertSame(label, early, TestSupport.capture(() -> backend.call(echo, null, "original")));
+                    } else {
+                        assertSame(label, explicit, backend.call(echo, null, "original"));
+                    }
+                    CallOutcome.State expected = downstreamThrows ? CallOutcome.State.THREW : CallOutcome.State.RETURNED;
+                    assertEquals(label, CallOutcome.State.RUNNING, during.get());
+                    assertEquals(label, expected, after.get());
+                    assertEquals(label, expected, proceeded.get().state());
+                    if (downstreamThrows) assertSame(label, originalFailure, proceeded.get().throwable());
+                    else assertEquals(label, "original", proceeded.get().value());
+                    assertEquals(label, 1, backend.originalCallCount(echo));
+                } finally {
+                    environment.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void earlyOutcomeSetByCastingInAnAfterCallbackDoesNotChangeTheResult() throws Throwable {
+        for (boolean withBefore : new boolean[]{false, true}) {
+            for (boolean throwable : new boolean[]{false, true}) {
+                String label = "withBefore=" + withBefore + " throwable=" + throwable;
+                AtomicReference<Object> observed = new AtomicReference<Object>();
+                FakeBackend backend = backend();
+                HookEnvironment environment = HookEnvironment.create(backend);
+                try {
+                    HookSpec.Builder builder = TestSupport.spec("after.early.cast", ADD);
+                    if (withBefore) builder.before(invocation -> { });
+                    TestSupport.installOrFail(environment, builder.after((invocation, result) -> {
+                        MutableArgsInvocation widened = (MutableArgsInvocation) invocation;
+                        if (throwable) widened.setEarlyThrowable(new RuntimeException("late"));
+                        else widened.setEarlyResult(9);
+                        observed.set(result.getResult());
+                    }).build());
+                    assertEquals(label, 3, backend.call(ADD, null, 1, 2));
+                    assertEquals(label, 3, observed.get());
+                    assertEquals(label, 1, backend.originalCallCount(ADD));
+                } finally {
+                    environment.close();
+                }
+            }
+        }
+    }
+
+    static Object echo(Object value) {
+        return value;
     }
 
     private static FakeBackend backend() {

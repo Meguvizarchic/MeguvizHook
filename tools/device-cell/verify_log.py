@@ -57,10 +57,25 @@ CALLS = {
         "restored_call": (5, 1, 1, 2),
     },
 }
+# probe_version=3 appends one install/call/close cycle per callback shape. "seen" is the
+# outcome observed by the last callback of that cycle.
+SHAPE_DETAILS = {
+    "after_call": "value=105,calls=1,before=0,after=1,around=0,seen=5,entry=RESTORED",
+    "before_after_call": "value=105,calls=1,before=1,after=1,around=0,seen=5,entry=RESTORED",
+    "around_call": "value=305,calls=1,before=0,after=0,around=1,seen=5,entry=RESTORED",
+    "early_after_call": "value=150,calls=0,before=1,after=1,around=0,seen=50,entry=RESTORED",
+    "after_throw_call": "value=7,calls=1,before=0,after=1,around=0,seen=IllegalStateException,entry=RESTORED",
+    "shapes_restored_call": "value=5,calls=1,before=0,after=0,around=0,seen=none,entry=none",
+}
 # The original API101 protocol remains valid only as historical rejection evidence.
 # API101 probe_version=2 exercises the SDK channel switch using the 102-shaped checks.
-CHECKS_101_REPLACEMENT = CHECKS["102"]
-CALLS_101_REPLACEMENT = CALLS["102"]
+PROTOCOLS = {
+    ("101", 1): (CHECKS["101"], CALLS["101"]),
+    ("101", 2): (CHECKS["102"], CALLS["102"]),
+    ("101", 3): (CHECKS["102"] + tuple(SHAPE_DETAILS), CALLS["102"]),
+    ("102", 1): (CHECKS["102"], CALLS["102"]),
+    ("102", 3): (CHECKS["102"] + tuple(SHAPE_DETAILS), CALLS["102"]),
+}
 OTHER_DETAILS = {
     "install": "status=INSTALLED",
     "replace_unsupported": "status=UNSUPPORTED_CAPABILITY",
@@ -71,8 +86,9 @@ OTHER_DETAILS = {
 
 
 def expected_detail(backend, name, probe_version=1):
-    calls_for_probe = (CALLS_101_REPLACEMENT if backend == "101" and probe_version == 2
-                       else CALLS[backend])
+    calls_for_probe = PROTOCOLS[backend, probe_version][1]
+    if name in SHAPE_DETAILS:
+        return SHAPE_DETAILS[name]
     if name not in calls_for_probe:
         return OTHER_DETAILS[name]
     value, calls, old, new = calls_for_probe[name]
@@ -166,10 +182,9 @@ def verify(lines, backend, run_id, pid):
             or type(start.get("reported_api")) is not int):
         return "fail", "framework metadata missing or invalid", None
     probe_version = start.get("probe_version", 1)
-    if (type(probe_version) is not int or probe_version not in (1, 2)
-            or (backend != "101" and probe_version != 1)):
+    if type(probe_version) is not int or (backend, probe_version) not in PROTOCOLS:
         return "fail", "unsupported probe version", None
-    checks = CHECKS_101_REPLACEMENT if backend == "101" and probe_version == 2 else CHECKS[backend]
+    checks = PROTOCOLS[backend, probe_version][0]
     expected = [("start", "start", "run")]
     expected.extend(("check", "pass", name) for name in checks)
     expected.append(("end", "pass", "run"))

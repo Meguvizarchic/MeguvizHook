@@ -15,7 +15,7 @@ Third-party components and references
 
 2. Gradle wrapper files (gradlew, gradlew.bat, gradle/wrapper/gradle-wrapper.jar,
    gradle/wrapper/gradle-wrapper.properties)
-   - Copied from the Bilibili_Innocent_Lab repository to keep the exact same Gradle 9.8.2
+   - Copied from the Bilibili_Innocent_Lab repository to keep the exact same Gradle 9.9.4
      distribution and SHA-256 pin. Wrapper scripts/jar are part of the Gradle project,
      licensed under Apache License 2.0 (https://github.com/gradle/gradle).
 

@@ -35,7 +35,7 @@ device='deviceTestRuntimeClasspath - Runtime classpath of deviceTest'
 backend101="project ':backend-libxposed-101'"
 backend102="project ':backend-libxposed-102'"
 kotlin='project :hook-dsl
-org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+org.jetbrains.kotlin:kotlin-stdlib:2.5.0'
 
 expect_pass sample-module-101 releaseRuntimeClasspath "${release}
 ${backend101}"
@@ -78,7 +78,7 @@ ${backend101}
 project ':hook-testing'"
 expect_fail sample-module-101 releaseRuntimeClasspath "${release}
 ${backend101}
-org.jetbrains.kotlin:kotlin-stdlib:2.4.21"
+org.jetbrains.kotlin:kotlin-stdlib:2.5.0"
 expect_fail sample-module-kotlin-102 releaseRuntimeClasspath "${release}
 ${backend102}
 project :hook-dsl"

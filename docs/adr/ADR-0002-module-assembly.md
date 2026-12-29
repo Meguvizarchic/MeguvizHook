@@ -18,8 +18,11 @@ hook-api  ←  hook-core  ←  backend-libxposed-101  ←  sample-module-101
 - `hook-dsl` 独立可选，只依赖 api+core；`sample-kotlin-contracts` 仅直接选择 dsl+testing，
   证明公开传递依赖。`sample-module-kotlin-102` 显式选择 DSL/stdlib；Java-only Android variants 不依赖它，
   并在 releaseRuntimeClasspath 排除 stdlib、在 APK 排除 Kotlin metadata。
-- 未创建的模块（service/codegen/doctor/native/bridge）不进入 settings，不留空壳。
+- 未创建的模块（service/codegen/doctor/native）不进入 settings，不留空壳。
   后续添加时各自独立可选，不被 BOM 或默认装配强拉。
+- 修订（2026-12-29）：可选桥 `hook-ref-bridge` 与 `hook-dex-bridge` 已创建并进入 settings，上图未画出。
+  两者都公开依赖 `hook-core` 与 `meguviz-ref-core`，`hook-dex-bridge` 另公开依赖 `dexmeguviz-android`；
+  两桥互不依赖，`hook-core` 与两代后端也不依赖它们，未选用的消费方不会引入 Ref 或 Dex。
 
 ## 2. 互斥装配
 

@@ -40,7 +40,17 @@ val spec = hook(hookId, hookOwner, resolvedMethod) {
 val receipt = environment.install(spec)
 ```
 
-批量安装多个同 owner 的 Hook 时使用 `hooks.installAll { ... }`：块内先收集构建全部 `HookSpec` 再依次安装（遇到配置错误则一个都不装），并且默认解析器在本次调用内对同一个类仅加载一次、复制一次成员表。Central `1.2.0` 另提供带回调的重载 `hooks.installAll(onReceipt = { ... }) { ... }` 边装边收每项回执。
+批量安装多个同 owner 的 Hook 时使用 `hooks.installAll { ... }`：块内先收集构建全部 `HookSpec` 再依次安装（遇到配置错误则一个都不装），并且默认解析器在本次调用内对同一个类仅加载一次、复制一次成员表。需要边装边收每项回执时，使用自 `1.2.0` 起提供的带回调重载：
+
+```kotlin
+val receipts = mutableListOf<RegistrationReceipt>()
+hooks.installAll(onReceipt = { receipts += it }) {
+    hook("feature.title", titleMethod) { replaceConstant("") }
+    hook("feature.compute", computeMethod) { replaceConstant(42) }
+}
+```
+
+回调在 environment 的锁内同步执行，只应收集回执，待调用结束后再处理。若后续某项安装抛出异常，原异常会继续传播，此前已收到的回执仍可检查，已完成的注册仍归 environment 所有。
 
 ## 3. 参数形状与描述符语法
 

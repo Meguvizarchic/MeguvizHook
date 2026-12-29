@@ -6,7 +6,7 @@ import org.gradle.plugins.signing.SigningExtension
 // Publishing is opt-in. No remote repository, credentials, or upload task is configured here.
 // A Central candidate is generated into a caller-selected local Maven-layout directory.
 val publishableProjects = listOf(
-    "hook-api", "hook-core", "hook-dsl", "hook-testing", "hook-ref-bridge",
+    "hook-api", "hook-core", "hook-dsl", "hook-testing", "hook-ref-bridge", "hook-dex-bridge",
     "backend-libxposed-101", "backend-libxposed-102"
 )
 
@@ -14,7 +14,7 @@ configure(publishableProjects.map { project(":$it") }) {
     apply(plugin = "maven-publish")
     apply(plugin = "signing")
 
-    val androidLibrary = name.startsWith("backend-libxposed-")
+    val androidLibrary = name.startsWith("backend-libxposed-") || name == "hook-dex-bridge"
     val moduleName = name
     val signed = providers.gradleProperty("signPublications").map { value ->
         require(value == "true" || value == "false") { "signPublications must be true or false" }
@@ -72,6 +72,20 @@ configure(publishableProjects.map { project(":$it") }) {
             // The Kotlin DSL has no Java sources; include its public usage and contract guides too.
             from(rootProject.file("README.md")) { into("guides") }
             from(rootProject.file("docs/contracts/callback_contract.md")) { into("guides") }
+            from(rootProject.file("docs")) {
+                include("integration-guide.md", "performance-research.md", "remote-diagnostics-102.md",
+                        "contracts/callback_contract.md", "adr/ADR-0004-optional-discovery-coordination.md",
+                        "research/receiver-slices-20261111.md")
+                into("guides/docs")
+            }
+            from(rootProject.file("verification/joint-snippets")) {
+                include("*.java", "*.kt")
+                into("guides/verification/joint-snippets")
+            }
+            from(rootProject.file("sample-java-contracts/src/main")) { into("guides/sample-java-contracts/src/main") }
+            from(rootProject.file("sample-kotlin-contracts/src/main")) { into("guides/sample-kotlin-contracts/src/main") }
+            from(rootProject.file("hook-dex-bridge/README.md")) { into("guides/hook-dex-bridge") }
+            from(rootProject.file("hook-ref-bridge/README.md")) { into("guides/hook-ref-bridge") }
         }
         val publishing = extensions.getByType<PublishingExtension>()
         val publication = publishing.publications.create("maven", MavenPublication::class.java) {

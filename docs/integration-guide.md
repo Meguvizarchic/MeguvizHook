@@ -2,7 +2,7 @@
 
 本页给出从依赖配置到安装、诊断和关闭的最短路径。所有语义细节以[回调合同](contracts/callback_contract.md)和[运行时合同 ADR](adr/ADR-0001-runtime-contract.md) 为准。
 
-> **适用范围与版本说明**：Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 全部 8 个制品（由 `meguviz-bom:1.2.0` 统一管理）。若直接从仓库 `main` 源码构建，`main` 当前包含 7 个模块（`hook-dex-bridge` 及 `installRequired`、`BinderTrace102.slicedReceiver*`、`BatchTraceTransport.newSession`、`ResolutionMode.RAW_IF_AVAILABLE` 位于 `1.2.0` 发布分支）。文中性能数据均来自宿主 JDK 17 环境下的 `FakeBackend` / 微基准测量，不直接等同于 ART 或实机设备表现。
+> **适用范围与版本说明**：Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 全部 8 个制品（由 `meguviz-bom:1.2.0` 统一管理）。仓库源码同样包含这 8 个模块。文中性能数据均来自宿主 JDK 17 环境下的 `FakeBackend` / 微基准测量，不直接等同于 ART 或实机设备表现。
 
 ## 1. 依赖
 
@@ -20,7 +20,7 @@ dependencies {
 }
 ```
 
-不要在同一应用中打包两代后端或把 `libxposed:api` 打入 APK。需要结合离线 DEX 扫描定位方法时，在 Central `1.2.0` 中按需加入 `io.github.jichuo1.meguviz.hook:hook-dex-bridge:1.2.0`（Ref 桥说明见 [MeguvizRef 桥接](../hook-ref-bridge/README.md)）。
+不要在同一应用中打包两代后端或把 `libxposed:api` 打入 APK。需要结合离线 DEX 扫描定位方法时，在 Central `1.2.0` 中按需加入 `io.github.jichuo1.meguviz.hook:hook-dex-bridge:1.2.0`（说明见 [Dex 桥](../hook-dex-bridge/README.md)与 [MeguvizRef 桥接](../hook-ref-bridge/README.md)）。完整可编译的联合示例见 [Java](../verification/joint-snippets/JointQuickStart.java) 与 [Kotlin](../verification/joint-snippets/JointQuickStart.kt)。
 
 ## 2. 创建环境
 
@@ -80,7 +80,7 @@ hooks.install("feature.title", target) { replaceConstant("") }
 | 包裹原方法、至多调用一次下游 | `around { it.proceed() }` | 参数仅在访问时获取 |
 | 需要入口时刻的参数快照 | `access(ENTRY_SNAPSHOT)` | 入口取参数并浅复制一份快照 |
 
-宿主 JDK 17 x86-64 上的 JMH 微基准（见[热路径第 2 轮](research/hotpath-round-2.md)）：单 before `NO_ARGS` 约 24 ns、64 B；`READ_ARGS_VIEW` 约 32 ns、64 B；before + after 约 40 ns、144 B；`AROUND` 一次 proceed 约 29 ns、88 B；8 线程并发单 before 约 43 ns。
+宿主 JDK 17 x86-64 上的 JMH 微基准（见[热路径第 2 轮](research/hotpath-round-2.md)）：单 before `NO_ARGS` 约 24 ns、64 B；`READ_ARGS_VIEW` 约 32 ns、64 B；before + after 约 40 ns、144 B；`AROUND` 一次 proceed 约 29 ns、88 B；8 线程并发单 before 约 43 ns。当前开发源码（尚未发布）的分配进一步降为 56、56、104 与 80 B，见[热路径第 3 轮](research/hotpath-round-3.md)。
 
 ## 5. 批量安装与解析
 
@@ -103,6 +103,20 @@ List<RegistrationReceipt> receipts = environment.installAll(Arrays.asList(titleS
 - 多描述符需要并发解析、后台协调线程按序提交时，见[显式并行预解析与顺序安装](prepared-install.md)。
 - 需要继承成员、结构查询或持久化能力时，使用 [MeguvizRef 桥](../hook-ref-bridge/README.md)；同一加载器与代码代次内可复用 `MeguvizRefResolverSession`。
 
+### 按 DEX 条件批量定位（可选）
+
+需要字符串、调用关系等 DEX 条件时，由调用方持有 `NativeEngine.Snapshot` 与 QueryIR 规则，再经 Dex 桥查询并绑定：
+
+```java
+DexRefHookBridge.QueryBatch located = DexRefHookBridge.queryAndBindBatch(
+        snapshot, new byte[][] { ruleA, ruleB }, currentHostLoader, 128);
+DexRefHookBridge.Batch bindings = located.bindings();
+```
+
+- 桥只借用 `snapshot`，不会关闭它；同步调用期间不得修改规则字节，也不要在 UI 线程或 Hook 回调中调用。
+- `BOUND` 只表示在当前加载器下找到了精确声明，候选来源仍为 `UNVERIFIED`。调用方须自行核对 coverage、decision 与代码代次，明确选定候选后再用 `selected.hook(id, owner)` 构建并安装。
+- 候选总预算在 native 查询之后、类加载之前检查；预算不足不代表查询没有执行。
+
 ## 6. 异常诊断（可选）
 
 异常跟踪默认关闭且不创建线程。需要时显式包装回调并在自己的后台线程投递：
@@ -114,8 +128,10 @@ HookSpec spec = HookSpec.forMember("feature.title", "my-module", titleMethod)
         .build();
 // 在调用方自己的后台调度器运行（严禁在 Hook 线程或 UI 线程调用）
 TraceBatchPoller poller = TraceBatchPoller.start(
-        worker, tracker, transport, 16, 64, 100, 20, TimeUnit.MILLISECONDS);
+        worker, tracker, transport, 16, 32, 20, 100, TimeUnit.MILLISECONDS);
 ```
+
+带参数的回调用 `tracker.beforeArgs` / `beforeMutableArgs` / `afterArgs` 包装后传给同名构建方法（晚于 `1.2.0`，尚未发布）。
 
 - **低延迟触发**：构造 `CallbackExceptionTracker` 时传入 `CaptureSignal` 并在其中调用 `poller.requestPoll()`，宿主测量中 p50 从毫秒级降至数十微秒（仅失败路径约多 0.3 µs）。执行器 `execute` 不得阻塞或内联执行，见[后台批量轮询](trace-batch-poller.md#显式提前触发可选)。
 - **到期即发送**：使用 `TraceBatchPoller.startDraining(..., clock, WaitExpiry.DEADLINE)`，不足门槛的记录可在观察等待到期时触发发送，见[按到期时刻评估观察等待](trace-batch-poller.md#按到期时刻评估观察等待可选)。
@@ -134,5 +150,5 @@ TraceBatchPoller poller = TraceBatchPoller.start(
 
 - **回调中读参数抛 `HookContractException`**：当前形状仍是 `NO_ARGS`。改用 `beforeArgs` 或显式设置 `access(READ_ARGS_VIEW)`。
 - **`build()` 报错 `typed argument callbacks require ...`**：显式 `access(...)` 与类型化回调冲突（如 `NO_ARGS` 配 `beforeArgs`，或 `READ_ARGS_VIEW` 配 `beforeMutableArgs`）。
-- **重复安装返回 `CONFLICT`**：回调实例引用也是语义的一部分；需要幂等安装时请保存并复用同一回调与常量实例。
+- **重复安装返回 `CONFLICT`**：回调与替换结果都按引用（`==`）比较，不按 `equals`；需要幂等安装时请保存并复用同一回调与常量实例。`replaceConstant(1000)` 这类写法每次可能装箱出新对象，应先把装箱后的值存入字段，再用于每次构建。`replaceIfStringArgumentEquals` 的期望字符串按 `equals` 比较，返回值与 observer 仍按引用比较。
 - **`TARGET_MISSING`**：描述符按类型名称精确匹配；请核对 `ClassLoader`、宿主版本和参数类型名，或预先解析验证后改用 `HookSpec.forMember`。

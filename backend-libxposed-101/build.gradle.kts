@@ -70,6 +70,5 @@ dependencies {
     compileOnly(libs.libxposed101.api)
 
     testImplementation(libs.junit)
-    testImplementation(project(":hook-testing"))
     testImplementation(libs.libxposed101.api)
 }

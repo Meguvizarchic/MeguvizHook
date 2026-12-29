@@ -1,0 +1,160 @@
+Compiled from "BinderTrace102.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102 {
+  public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter sender(android.os.IBinder, java.lang.String, int);
+  public static android.os.IBinder receiver(java.lang.String, int, io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$UidAuthorizer, io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter);
+  public static android.os.IBinder slicedReceiver(java.lang.String, int, io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$UidAuthorizer, io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter);
+  public static android.os.IBinder slicedReceiverForFrameSizes(java.lang.String, int, io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$UidAuthorizer, io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter, int...);
+}
+Compiled from "BinderTrace102.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$1 extends android.os.Binder {
+}
+Compiled from "BinderTrace102.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$Sender implements io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter {
+  public void writeRecord(byte[]) throws android.os.RemoteException;
+  public void writeRecord(byte[], int, int) throws android.os.RemoteException;
+}
+Compiled from "BinderTrace102.java"
+public interface io.github.jichuo1.meguviz.hook.backend.libxposed102.BinderTrace102$UidAuthorizer {
+  public abstract boolean isAllowed(int);
+}
+Compiled from "FrameworkLogTraceTransport102.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.FrameworkLogTraceTransport102 implements io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$Transport {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.FrameworkLogTraceTransport102(io.github.libxposed.api.XposedInterface, java.lang.String);
+  public void send(io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$Event);
+}
+Compiled from "LibXposed102Advanced.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Advanced implements io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Advanced(io.github.libxposed.api.XposedInterface);
+  public io.github.jichuo1.meguviz.hook.api.CapabilityResult availability(io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$Feature);
+  public boolean deoptimizeCaller(java.lang.reflect.Executable);
+  public java.lang.Object invokeOriginal(java.lang.reflect.Method, java.lang.Object, java.lang.Object...) throws java.lang.reflect.InvocationTargetException, java.lang.IllegalAccessException;
+  public java.lang.Object invoke(java.lang.reflect.Method, java.lang.Object, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$InvocationRoute, java.lang.Object...) throws java.lang.reflect.InvocationTargetException, java.lang.IllegalAccessException;
+  public java.lang.Object invokeSpecial(java.lang.reflect.Method, java.lang.Object, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$InvocationRoute, java.lang.Object...) throws java.lang.reflect.InvocationTargetException, java.lang.IllegalAccessException;
+  public <T> T newInstance(java.lang.reflect.Constructor<T>, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$InvocationRoute, java.lang.Object...) throws java.lang.reflect.InvocationTargetException, java.lang.IllegalAccessException, java.lang.InstantiationException;
+  public <T> T newInstanceSpecial(java.lang.reflect.Constructor<?>, java.lang.Class<T>, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$InvocationRoute, java.lang.Object...) throws java.lang.reflect.InvocationTargetException, java.lang.IllegalAccessException, java.lang.InstantiationException;
+  public io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$ClassInitializerRegistration hookClassInitializer(java.lang.Class<?>, int, io.github.jichuo1.meguviz.hook.api.ErrorPolicy, io.github.jichuo1.meguviz.hook.core.advanced.AdvancedHookOperations$ClassInitializerCallback);
+}
+Compiled from "LibXposed102Advanced.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Advanced$1 {
+}
+Compiled from "LibXposed102Backend.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend implements io.github.jichuo1.meguviz.hook.core.spi.HookBackend {
+  public static final java.lang.String BACKEND_ID;
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend(io.github.libxposed.api.XposedInterface, io.github.jichuo1.meguviz.hook.core.spi.BackendContext);
+  public static io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend withFrameworkId(io.github.libxposed.api.XposedInterface, io.github.jichuo1.meguviz.hook.core.spi.BackendContext, java.lang.String);
+  public java.lang.String id();
+  public io.github.jichuo1.meguviz.hook.api.BackendCapabilities capabilities();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendContext context();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendHandle install(io.github.jichuo1.meguviz.hook.core.BoundPlan, io.github.jichuo1.meguviz.hook.core.DispatchChannel) throws io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$1 implements io.github.libxposed.api.XposedInterface$Hooker {
+  public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$2 implements io.github.libxposed.api.XposedInterface$Hooker {
+  public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$3 implements io.github.libxposed.api.XposedInterface$Hooker {
+  public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$4 implements io.github.libxposed.api.XposedInterface$Hooker {
+  public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$5 implements io.github.libxposed.api.XposedInterface$Hooker {
+  public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$6 {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$AfterBinding {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$ArgumentView extends java.util.AbstractList<java.lang.Object> implements java.util.RandomAccess {
+  public java.lang.Object get(int);
+  public int size();
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$BridgeLookup {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$Chain102Invocation implements io.github.jichuo1.meguviz.hook.core.spi.BackendInvocation {
+  public java.lang.reflect.Executable target();
+  public java.lang.Object thisObject();
+  public java.lang.Object[] arguments();
+  public java.util.List<?> readOnlyArguments();
+  public java.lang.Object proceed(java.lang.Object[]) throws java.lang.Throwable;
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$ChainAccessor102 implements io.github.jichuo1.meguviz.hook.core.spi.ChainAccessor<io.github.libxposed.api.XposedInterface$Chain> {
+  public java.lang.Object thisObject(io.github.libxposed.api.XposedInterface$Chain);
+  public java.lang.Object argument(io.github.libxposed.api.XposedInterface$Chain, int);
+  public java.lang.Object[] arguments(io.github.libxposed.api.XposedInterface$Chain);
+  public java.lang.Object proceed(io.github.libxposed.api.XposedInterface$Chain, java.lang.Object[]) throws java.lang.Throwable;
+  public java.lang.Object proceed(java.lang.Object, java.lang.Object[]) throws java.lang.Throwable;
+  public java.lang.Object[] arguments(java.lang.Object);
+  public java.lang.Object argument(java.lang.Object, int);
+  public java.lang.Object thisObject(java.lang.Object);
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$ChainBinding {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$ChainBridgeLookup {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$FlyweightAccessors {
+}
+Compiled from "LibXposed102Backend.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend$Handle102 implements io.github.jichuo1.meguviz.hook.core.spi.BackendHandle {
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendHandle replace(io.github.jichuo1.meguviz.hook.core.BoundPlan, io.github.jichuo1.meguviz.hook.core.DispatchChannel) throws io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendCloseReport uninstall();
+}
+Compiled from "LibXposed102Context.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Context implements io.github.jichuo1.meguviz.hook.core.spi.BackendContext {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Context(java.lang.String, java.lang.ClassLoader, long);
+  public java.lang.String processName();
+  public java.lang.ClassLoader classLoader();
+  public long codeEpoch();
+}
+Compiled from "LibXposed102ReloadSession.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102ReloadSession implements java.lang.AutoCloseable {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102ReloadSession(io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102Backend, io.github.libxposed.api.XposedModuleInterface$HotReloadedParam);
+  public synchronized java.util.List<io.github.libxposed.api.XposedInterface$HookHandle> oldHandles();
+  public synchronized io.github.jichuo1.meguviz.hook.core.spi.BackendAdoption adoption(io.github.libxposed.api.XposedInterface$HookHandle);
+  public synchronized io.github.jichuo1.meguviz.hook.core.spi.BackendAdoption adoption(io.github.libxposed.api.XposedInterface$HookHandle, io.github.jichuo1.meguviz.hook.api.ErrorPolicy);
+  public void requestClose();
+  public boolean isCloseRequested();
+  public synchronized void close();
+}
+Compiled from "LibXposed102ReloadSession.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.LibXposed102ReloadSession$Token implements io.github.jichuo1.meguviz.hook.core.spi.BackendAdoption {
+  public io.github.jichuo1.meguviz.hook.core.spi.HookBackend backend();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendHandle replace(io.github.jichuo1.meguviz.hook.core.BoundPlan, io.github.jichuo1.meguviz.hook.core.DispatchChannel) throws io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
+}
+Compiled from "ModuleRemoteTraceWriter102.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.ModuleRemoteTraceWriter102 implements io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter,io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.ModuleRemoteTraceWriter102(java.lang.String, int, io.github.jichuo1.meguviz.hook.backend.libxposed102.ModuleRemoteTraceWriter102$AppendStreamOpener);
+  public void writeRecord(byte[]) throws java.lang.Exception;
+  public void writeRecord(byte[], int, int) throws java.lang.Exception;
+  public void writeBatch(java.util.List<byte[]>) throws java.lang.Exception;
+  public io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter slicedBatchReceiver(int, int);
+}
+Compiled from "ModuleRemoteTraceWriter102.java"
+public interface io.github.jichuo1.meguviz.hook.backend.libxposed102.ModuleRemoteTraceWriter102$AppendStreamOpener {
+  public abstract java.io.OutputStream openForAppend(java.lang.String) throws java.lang.Exception;
+}
+Compiled from "RemoteFiles102.java"
+public final class io.github.jichuo1.meguviz.hook.backend.libxposed102.RemoteFiles102 {
+  public io.github.jichuo1.meguviz.hook.backend.libxposed102.RemoteFiles102(io.github.libxposed.api.XposedInterface);
+  public boolean isSupported();
+  public java.lang.String[] list();
+  public android.os.ParcelFileDescriptor openReadOnly(java.lang.String) throws java.io.FileNotFoundException;
+}
+Compiled from "TraceRecordPolicy102.java"
+final class io.github.jichuo1.meguviz.hook.backend.libxposed102.TraceRecordPolicy102 {
+}

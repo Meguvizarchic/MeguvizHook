@@ -75,6 +75,7 @@ public final class TraceBatchPollerDeadlineTest {
         final List<ManualFuture> oneShots = new ArrayList<ManualFuture>();
         final List<Runnable> submitted = new ArrayList<Runnable>();
         RuntimeException scheduleRejection;
+        boolean scheduleReturnsNull;
         ManualExecutor() { super(1); }
         @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay,
                                                                     long delay, TimeUnit unit) {
@@ -83,6 +84,7 @@ public final class TraceBatchPollerDeadlineTest {
         }
         @Override public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
             if (scheduleRejection != null) throw scheduleRejection;
+            if (scheduleReturnsNull) return null;
             ManualFuture oneShot = new ManualFuture(command, false, unit.toNanos(delay));
             synchronized (oneShots) { oneShots.add(oneShot); }
             return oneShot;
@@ -395,6 +397,33 @@ public final class TraceBatchPollerDeadlineTest {
             executor.periodic.runTask(); // a new window arms again
             assertEquals(1, executor.oneShotCount());
             assertEquals(20 * MS, executor.oneShot(0).delayNanos);
+        } finally {
+            poller.close();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test public void nullScheduledFutureIsReportedAndLaterWindowsStillArm() throws Exception {
+        ManualExecutor executor = new ManualExecutor();
+        CallbackExceptionTracker tracker = new CallbackExceptionTracker("null-future", 8);
+        Hook hook = new Hook(tracker);
+        Sink sink = new Sink();
+        AtomicLong clock = new AtomicLong(0);
+        TraceBatchPoller poller = deadlinePoller(executor, tracker, sink, 16, 8, 1, clock);
+        try {
+            executor.scheduleReturnsNull = true;
+            hook.fail(1);
+            executor.periodic.runTask();
+            assertTrue(poller.schedulingFailure() instanceof NullPointerException);
+            assertEquals(TraceBatchPoller.State.ACTIVE, poller.state());
+            executor.scheduleReturnsNull = false;
+            clock.set(20 * MS);
+            executor.periodic.runTask();
+            assertEquals(Collections.singletonList(1), sink.batches);
+            hook.fail(1);
+            clock.set(30 * MS);
+            executor.periodic.runTask();
+            assertEquals("a later window arms again", 1, executor.oneShotCount());
         } finally {
             poller.close();
             executor.shutdownNow();

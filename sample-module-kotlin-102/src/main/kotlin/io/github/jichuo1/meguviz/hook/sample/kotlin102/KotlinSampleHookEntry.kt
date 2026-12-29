@@ -64,7 +64,6 @@ class KotlinSampleHookEntry : XposedModule() {
                 "meguvizhook-sample-kotlin-102",
                 member(target),
             ) {
-                access(ParameterAccess.READ_ARGS)
                 beforeArgs { arguments ->
                     check(arguments.argumentCount() == 1) {
                         "unexpected TextUtils.isEmpty signature"

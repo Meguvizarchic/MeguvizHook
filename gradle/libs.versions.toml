@@ -1,14 +1,18 @@
 # Version catalog. Toolchain numbers intentionally follow Bilibili_Innocent_Lab
-# (Bilibili_Innocent_Lab/gradle/libs.versions.toml @ main, read 2026-10-31) so the SDK and its
+# (Bilibili_Innocent_Lab/gradle/libs.versions.toml @ main cef5277, read 2026-12-29) so the SDK and its
 # first consumer resolve the same AGP / Gradle / libxposed combination.
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 libxposed = "102.0.0"
 libxposed101 = "101.0.0"
 junit = "4.13.2"
-meguviz-ref = "1.0.0"
+meguviz-ref = "1.2.0"
+# Ref 1.0 compatibility contract only (hook-ref-bridge legacyRefTest); never a production dependency.
+meguviz-ref-legacy = "1.0.0"
+dexmeguviz = "1.2.0"
 jmh = "1.37"
+jol = "0.17"
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
@@ -20,5 +24,8 @@ libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "li
 libxposed101-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed101" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 meguviz-ref-core = { group = "io.github.jichuo1.meguviz", name = "meguviz-ref-core", version.ref = "meguviz-ref" }
+meguviz-ref-core-legacy = { group = "io.github.jichuo1.meguviz", name = "meguviz-ref-core", version.ref = "meguviz-ref-legacy" }
+dexmeguviz-android = { group = "io.github.jichuo1.dexmeguviz", name = "dexmeguviz-android", version.ref = "dexmeguviz" }
 jmh-core = { group = "org.openjdk.jmh", name = "jmh-core", version.ref = "jmh" }
 jmh-generator = { group = "org.openjdk.jmh", name = "jmh-generator-annprocess", version.ref = "jmh" }
+jol-core = { group = "org.openjdk.jol", name = "jol-core", version.ref = "jol" }

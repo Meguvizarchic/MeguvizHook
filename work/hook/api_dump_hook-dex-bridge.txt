@@ -1,0 +1,58 @@
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge {
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBatch queryAndBindBatch(io.github.jichuo1.dexmeguviz.NativeEngine$Snapshot, byte[][], java.lang.ClassLoader, int);
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBatch queryAndBindBatch(io.github.jichuo1.dexmeguviz.NativeEngine$SourceSetSnapshot, byte[][], java.lang.ClassLoader, int);
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBatch queryAndBindBatch(io.github.jichuo1.dexmeguviz.NativeEngine$Snapshot, byte[][], java.lang.ClassLoader, int, long, long);
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBatch queryAndBindBatch(io.github.jichuo1.dexmeguviz.NativeEngine$SourceSetSnapshot, byte[][], java.lang.ClassLoader, int, long, long);
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBindings bind(io.github.jichuo1.dexmeguviz.NativeEngine$QueryResult, java.lang.ClassLoader, int);
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Batch bindBatch(java.util.List<io.github.jichuo1.dexmeguviz.NativeEngine$QueryResult>, java.lang.ClassLoader, int);
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Batch {
+  public java.util.List<io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBindings> queries();
+  public int refResolutions();
+  public int reusedDescriptors();
+  public java.util.Map<java.lang.String, java.lang.Long> refDiagnostics();
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$CandidateBinding {
+  public io.github.jichuo1.dexmeguviz.NativeEngine$MethodCandidate candidate();
+  public io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status status();
+  public io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin origin();
+  public java.lang.reflect.Method method();
+  public io.github.jichuo1.meguviz.ref.api.evidence.ResolutionReceipt refReceipt();
+  public java.lang.String failureType();
+  public io.github.jichuo1.meguviz.hook.api.HookSpec$Builder hook(java.lang.String, java.lang.String);
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin extends java.lang.Enum<io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin> {
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin UNVERIFIED;
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin[] values();
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Origin valueOf(java.lang.String);
+}
+Compiled from "DexRefHookBridge.java"
+final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Outcome {
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBatch {
+  public io.github.jichuo1.dexmeguviz.MethodBatchQuery$Result nativeResult();
+  public io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Batch bindings();
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$QueryBindings {
+  public io.github.jichuo1.dexmeguviz.NativeEngine$QueryResult query();
+  public java.util.List<io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$CandidateBinding> candidates();
+  public boolean executionAccepted();
+}
+Compiled from "DexRefHookBridge.java"
+public final class io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status extends java.lang.Enum<io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status> {
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status BOUND;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status INVALID_DESCRIPTOR;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status UNSUPPORTED_MEMBER;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status REF_UNRESOLVED;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status ACCESS_DENIED;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status DECLARATION_MISMATCH;
+  public static final io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status INVOCATION_MISMATCH;
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status[] values();
+  public static io.github.jichuo1.meguviz.hook.dex.DexRefHookBridge$Status valueOf(java.lang.String);
+}

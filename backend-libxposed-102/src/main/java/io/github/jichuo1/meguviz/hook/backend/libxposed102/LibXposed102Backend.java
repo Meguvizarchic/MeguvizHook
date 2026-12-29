@@ -146,6 +146,7 @@ public final class LibXposed102Backend implements HookBackend {
 
     @Override
     public BackendHandle install(BoundPlan plan, DispatchChannel channel) throws BackendInstallException {
+        requireHookable(plan.target());
         ErrorPolicy policy = plan.spec().errorPolicy();
         XposedInterface.ExceptionMode mode = exceptionMode(policy);
         XposedInterface.HookBuilder builder = xposed.hook(plan.target())
@@ -160,6 +161,16 @@ public final class LibXposed102Backend implements HookBackend {
         return new Handle102(handle, policy);
     }
 
+    // Checked before the framework is called, so the failure is known not to have installed anything.
+    private static void requireHookable(java.lang.reflect.Executable target) throws BackendInstallException {
+        if (java.lang.reflect.Modifier.isAbstract(target.getModifiers())) {
+            throw new BackendInstallException("an abstract method has no body to hook: " + target);
+        }
+        if (target.getDeclaringClass() == java.lang.reflect.Constructor.class && "newInstance".equals(target.getName())) {
+            throw new BackendInstallException("libxposed does not allow hooking Constructor.newInstance");
+        }
+    }
+
     // The compatibility boundary references only types available in the earlier core.
     private static final class AfterBinding {
         final java.util.function.Function<BackendInvocation, Object> function;
@@ -172,7 +183,7 @@ public final class LibXposed102Backend implements HookBackend {
 
     /**
      * Outcome of the reflective {@code CoreAfterBridge.bind} lookup. The core is fixed for the
-     * lifetime of this backend class, so the lookup runs once instead of once per hooker binding.
+     * lifetime of this backend class, so the lookup runs once instead of once per binding.
      * Only the two definite outcomes are cached; an unexpected lookup failure propagates uncached.
      */
     static final class BridgeLookup {

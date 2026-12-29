@@ -1,0 +1,117 @@
+Compiled from "ContractOracle.java"
+public final class io.github.jichuo1.meguviz.hook.testing.ContractOracle {
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation beforeThrows();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation earlyReturn();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation originalReturns();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation originalThrows();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation afterThrowsAfterSuccess();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation bothThrow();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundProceeds();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundEarlyReturn();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundThrowsAfterProceed();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundSecondProceed();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation aroundWithoutOutcome();
+}
+Compiled from "ContractOracle.java"
+class io.github.jichuo1.meguviz.hook.testing.ContractOracle$1 {
+}
+Compiled from "ContractOracle.java"
+public final class io.github.jichuo1.meguviz.hook.testing.ContractOracle$Expectation {
+  public int originalCalls();
+  public io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome outcome();
+  public boolean afterCallbacksRan();
+  public boolean diagnosticRecorded();
+}
+Compiled from "ContractOracle.java"
+public final class io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome extends java.lang.Enum<io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome> {
+  public static final io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome RETURNED;
+  public static final io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome ORIGINAL_THROWABLE;
+  public static final io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome CALLBACK_THROWABLE;
+  public static final io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome CONTRACT_THROWABLE;
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome[] values();
+  public static io.github.jichuo1.meguviz.hook.testing.ContractOracle$ExpectedOutcome valueOf(java.lang.String);
+}
+Compiled from "FakeBackend.java"
+public final class io.github.jichuo1.meguviz.hook.testing.FakeBackend implements io.github.jichuo1.meguviz.hook.core.spi.HookBackend {
+  public static io.github.jichuo1.meguviz.hook.testing.FakeBackend create();
+  public static io.github.jichuo1.meguviz.hook.testing.FakeBackend create(java.lang.String, io.github.jichuo1.meguviz.hook.api.ChainSemantics);
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withCapability(io.github.jichuo1.meguviz.hook.api.Capability, io.github.jichuo1.meguviz.hook.api.CapabilityResult);
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withResidentOnClose(boolean);
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withFailingNextInstall();
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withFailingAllInstalls();
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withFailingNextReplace();
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend withEpochBumpOnNextInstall();
+  public void onTarget(java.lang.reflect.Executable, io.github.jichuo1.meguviz.hook.testing.FakeBackend$OriginalBehavior);
+  public void bumpCodeEpoch();
+  public void setProcessName(java.lang.String);
+  public void setClassLoader(java.lang.ClassLoader);
+  public int originalCallCount(java.lang.reflect.Executable);
+  public int argumentMaterializationCount();
+  public int installCount();
+  public int replaceCount();
+  public boolean isHooked(java.lang.reflect.Executable);
+  public java.lang.Object call(java.lang.reflect.Executable, java.lang.Object, java.lang.Object...) throws java.lang.Throwable;
+  public java.lang.String id();
+  public io.github.jichuo1.meguviz.hook.api.BackendCapabilities capabilities();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendContext context();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendHandle install(io.github.jichuo1.meguviz.hook.core.BoundPlan, io.github.jichuo1.meguviz.hook.core.DispatchChannel) throws io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
+}
+Compiled from "FakeBackend.java"
+class io.github.jichuo1.meguviz.hook.testing.FakeBackend$1 implements java.util.Comparator<io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeHook> {
+  public int compare(io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeHook, io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeHook);
+  public int compare(java.lang.Object, java.lang.Object);
+}
+Compiled from "FakeBackend.java"
+class io.github.jichuo1.meguviz.hook.testing.FakeBackend$2 {
+}
+Compiled from "FakeBackend.java"
+public final class io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeContext implements io.github.jichuo1.meguviz.hook.core.spi.BackendContext {
+  public io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeContext();
+  public java.lang.String processName();
+  public java.lang.ClassLoader classLoader();
+  public long codeEpoch();
+}
+Compiled from "FakeBackend.java"
+final class io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeHandle implements io.github.jichuo1.meguviz.hook.core.spi.BackendHandle {
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendCloseReport uninstall();
+  public io.github.jichuo1.meguviz.hook.core.spi.BackendHandle replace(io.github.jichuo1.meguviz.hook.core.BoundPlan, io.github.jichuo1.meguviz.hook.core.DispatchChannel) throws io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
+}
+Compiled from "FakeBackend.java"
+final class io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeHook {
+}
+Compiled from "FakeBackend.java"
+final class io.github.jichuo1.meguviz.hook.testing.FakeBackend$FakeInvocation implements io.github.jichuo1.meguviz.hook.core.spi.BackendInvocation {
+  public java.lang.reflect.Executable target();
+  public java.lang.Object thisObject();
+  public java.lang.Object[] arguments();
+  public java.lang.Object proceed(java.lang.Object[]) throws java.lang.Throwable;
+}
+Compiled from "FakeBackend.java"
+public interface io.github.jichuo1.meguviz.hook.testing.FakeBackend$OriginalBehavior {
+  public abstract java.lang.Object invoke(java.lang.Object, java.lang.Object[]) throws java.lang.Throwable;
+}
+Compiled from "Fixtures.java"
+public final class io.github.jichuo1.meguviz.hook.testing.Fixtures {
+  public static int add(int, int);
+  public static java.lang.String concat(java.lang.String, java.lang.String);
+  public static void append(java.lang.StringBuilder, java.lang.String);
+  public static int overloaded(int);
+  public static java.lang.String overloaded(java.lang.String);
+  public static java.lang.Object nullableResult(boolean);
+  public static long noArguments();
+}
+Compiled from "Fixtures.java"
+public final class io.github.jichuo1.meguviz.hook.testing.Fixtures$Constructed {
+  public io.github.jichuo1.meguviz.hook.testing.Fixtures$Constructed(int);
+  public int value();
+}
+Compiled from "Fixtures.java"
+public interface io.github.jichuo1.meguviz.hook.testing.Fixtures$GenericSource<T> {
+  public abstract T value();
+}
+Compiled from "Fixtures.java"
+public final class io.github.jichuo1.meguviz.hook.testing.Fixtures$StringSource implements io.github.jichuo1.meguviz.hook.testing.Fixtures$GenericSource<java.lang.String> {
+  public io.github.jichuo1.meguviz.hook.testing.Fixtures$StringSource();
+  public java.lang.String value();
+  public java.lang.Object value();
+}

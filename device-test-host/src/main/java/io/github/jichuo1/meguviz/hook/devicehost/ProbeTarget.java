@@ -26,6 +26,15 @@ public final class ProbeTarget {
         return add(2, 3);
     }
 
+    public static int fail(int value) {
+        CALLS.incrementAndGet();
+        throw new IllegalStateException("probe " + value);
+    }
+
+    public static int callFail() {
+        return fail(1);
+    }
+
     public static int calls() {
         return CALLS.get();
     }

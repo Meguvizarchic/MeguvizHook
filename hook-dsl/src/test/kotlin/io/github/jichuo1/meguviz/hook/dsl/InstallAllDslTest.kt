@@ -8,17 +8,65 @@
 
 package io.github.jichuo1.meguviz.hook.dsl
 
+import io.github.jichuo1.meguviz.hook.api.HookId
+import io.github.jichuo1.meguviz.hook.api.MatchPolicy
 import io.github.jichuo1.meguviz.hook.api.ParameterAccess
 import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt
+import io.github.jichuo1.meguviz.hook.api.TargetInstallReceipt
 import io.github.jichuo1.meguviz.hook.core.HookEnvironment
+import io.github.jichuo1.meguviz.hook.core.HookInstallException
+import io.github.jichuo1.meguviz.hook.core.spi.MemberResolver
 import io.github.jichuo1.meguviz.hook.testing.FakeBackend
 import io.github.jichuo1.meguviz.hook.testing.Fixtures
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstallAllDslTest {
     private val add = Fixtures::class.java.getMethod("add", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+
+    @Test
+    fun requiredInstallCarriesActivePartialRegistration() {
+        val backend = FakeBackend.create().withFailingNextInstall()
+        HookEnvironment.create(backend).use { environment ->
+            val target = method(Fixtures::class.java.name, "overloaded") { match(MatchPolicy.ALL) }
+            val failure = assertThrows(HookInstallException::class.java) {
+                environment.forOwner("dsl-required").installRequired("dsl.required.partial", target) { before { } }
+            }
+            val receipt = failure.receipt()
+            assertEquals(RegistrationReceipt.Status.PARTIALLY_INSTALLED, receipt.status())
+            assertEquals(2, receipt.targets().size)
+            val installed = receipt.targets().single { it.status() == TargetInstallReceipt.Status.INSTALLED }.target()
+            assertTrue(backend.isHooked(installed))
+            assertTrue(requireNotNull(receipt.registration()).close().newCallbacksRejected())
+            assertFalse(backend.isHooked(installed))
+        }
+    }
+
+    @Test
+    fun receiptCallbackKeepsCompletedPrefixWhenLaterResolverThrows() {
+        val backend = FakeBackend.create()
+        val expected = IllegalStateException("fixture resolver failed")
+        HookEnvironment.create(backend, MemberResolver { _, _ -> throw expected }).use { environment ->
+            val receipts = mutableListOf<RegistrationReceipt>()
+            val failure = assertThrows(IllegalStateException::class.java) {
+                environment.forOwner("dsl-batch").installAll(onReceipt = { receipts += it }) {
+                    hook("dsl.batch.prefix", add) { before { } }
+                    hook("dsl.batch.resolver", method(Fixtures::class.java.name, "add")) { before { } }
+                    hook("dsl.batch.unreached", add) { before { } }
+                }
+            }
+            assertSame(expected, failure)
+            assertEquals(HookId.of("dsl.batch.prefix"), receipts.single().id())
+            assertEquals(1, backend.installCount())
+            assertTrue(backend.isHooked(add))
+            assertTrue(requireNotNull(receipts.single().registration()).close().newCallbacksRejected())
+            assertFalse(backend.isHooked(add))
+        }
+    }
 
     @Test
     fun installAllBuildsEverySpecThenInstallsInOrder() {

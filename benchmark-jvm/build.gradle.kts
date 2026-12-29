@@ -16,7 +16,7 @@ dependencies {
     implementation(project(":hook-testing"))
     implementation(libs.jmh.core)
     // Object layouts for the allocation tables (benchmark module only, never published).
-    implementation("org.openjdk.jol:jol-core:0.17")
+    implementation(libs.jol.core)
     annotationProcessor(libs.jmh.generator)
 }
 

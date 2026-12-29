@@ -1,6 +1,6 @@
 # MeguvizHook 公开调用合同（HOOK-002）
 
-发布基线：Maven Central `1.2.0`（仓库 `main` 分支保留除 `hook-dex-bridge` 外的 7 个模块及核心合同）。语义冻结见 `docs/adr/ADR-0001-runtime-contract.md`。本文面向消费方描述源码中的真实类型与调用规则。
+发布基线：Maven Central `1.2.0`（仓库源码包含全部 8 个模块）。语义冻结见 `docs/adr/ADR-0001-runtime-contract.md`。本文面向消费方描述源码中的真实类型与调用规则。
 
 ## 1. 模块与坐标
 
@@ -47,7 +47,7 @@ if (receipt.isInstalled()) {
 - **融合常量通道**：支持 `FusedConstantDispatchChannel` 的 101/102 后端将进入检查、取值与退出合为一次调用，同时保留状态双检与在途计数次序。关闭后未进入时透传；core 与后端须共享同一接口与标记的类加载身份。
 - **只读参数视图**：`READ_ARGS_VIEW` 在回调期间借用框架参数槽（101/102 按下标直接读取，不复制参数列表），下游保留原参数；不承诺框架层零分配。
 - **条件字符串替换**：`replaceIfStringArgumentEquals(index, expected, result, observer)` 显式声明字符串参数匹配与常量返回，按 `actual` 在前比较（缺槽按 `null`），命中通知无法访问或修改调用帧，未命中执行原方法一次；安装前检查所有目标的参数与返回类型。
-- **描述符目标**：`TargetSpec.descriptor(TargetKind.METHOD, "a.b.C", "run").parameters("int").returning("void").match(MatchPolicy.UNIQUE).build()`。`parameters(null)` 表示匹配任意重载，`UNIQUE` 下多匹配返回 `AMBIGUOUS_TARGET`。构造器按 JVM 返回类型 `void` 匹配，`java.lang.Void` 不匹配构造器。
+- **描述符目标**：`TargetSpec.descriptor(TargetKind.METHOD, "a.b.C", "run").parameters("int").returning("void").match(MatchPolicy.UNIQUE).build()`。`parameters(null)` 表示匹配任意重载（须传整个数组为 `null`；单个元素为 `null` 时构建期抛 `NullPointerException`），`UNIQUE` 下多匹配返回 `AMBIGUOUS_TARGET`。构造器按 JVM 返回类型 `void` 匹配，`java.lang.Void` 不匹配构造器。
 - **构造器接收对象**：在构造器回调中可调用 `invocation.constructorReceiver()` 获取后端提供的接收对象（`thisObject()` 对构造器仍返回 `null`）。接收对象可能尚未或只部分初始化，且即使在 after 中非空也不代表原构造器一定成功执行。调用方仍须遵守借用线程与回调期生命周期规则。
 
   ```java

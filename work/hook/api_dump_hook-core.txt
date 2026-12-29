@@ -1,14 +1,36 @@
 Compiled from "BatchTraceTransport.java"
 public final class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport {
   public static io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport sender(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter, boolean, int, int, int);
+  public static io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$Session newSession(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter);
+  public static io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$Session newSession(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter, boolean, int, int, int);
   public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter receiver(io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter, int, int);
   public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter compressedReceiver(io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression, io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter, int, int);
   public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter compressedSessionReceiver(io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression$Session, io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter, int, int);
   public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$RecordWriter compressedSerializedReceiver(io.github.jichuo1.meguviz.hook.core.BoundedTraceCompression$SerializedSession, io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter, int, int);
+  public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter slicedReceiver(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter, int, int);
+  public static io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter slicedBatchReceiver(io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$SlicedBatchWriter, int, int);
+}
+Compiled from "BatchTraceTransport.java"
+class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$1 {
 }
 Compiled from "BatchTraceTransport.java"
 public interface io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$BatchWriter {
   public abstract void writeBatch(java.util.List<byte[]>) throws java.lang.Exception;
+}
+Compiled from "BatchTraceTransport.java"
+public final class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$Session implements io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$BatchTransport,java.lang.AutoCloseable {
+  public int sendBatch(java.util.List<io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$Event>) throws java.lang.Exception;
+  public void close();
+}
+Compiled from "BatchTraceTransport.java"
+public final class io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$SlicedBatch {
+  public int size();
+  public int recordLength(int);
+  public void writeRecords(io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport$SlicedRecordWriter) throws java.lang.Exception;
+}
+Compiled from "BatchTraceTransport.java"
+public interface io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$SlicedBatchWriter {
+  public abstract void writeBatch(io.github.jichuo1.meguviz.hook.core.BatchTraceTransport$SlicedBatch) throws java.lang.Exception;
 }
 Compiled from "BoundPlan.java"
 public final class io.github.jichuo1.meguviz.hook.core.BoundPlan {
@@ -112,6 +134,9 @@ public final class io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker 
   public io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker(java.lang.String, int, io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker$CaptureSignal);
   public io.github.jichuo1.meguviz.hook.api.BeforeCallback before(io.github.jichuo1.meguviz.hook.api.BeforeCallback);
   public io.github.jichuo1.meguviz.hook.api.AfterCallback after(io.github.jichuo1.meguviz.hook.api.AfterCallback, boolean);
+  public io.github.jichuo1.meguviz.hook.api.ArgsBeforeCallback beforeArgs(io.github.jichuo1.meguviz.hook.api.ArgsBeforeCallback);
+  public io.github.jichuo1.meguviz.hook.api.MutableArgsBeforeCallback beforeMutableArgs(io.github.jichuo1.meguviz.hook.api.MutableArgsBeforeCallback);
+  public io.github.jichuo1.meguviz.hook.api.ArgsAfterCallback afterArgs(io.github.jichuo1.meguviz.hook.api.ArgsAfterCallback, boolean);
   public io.github.jichuo1.meguviz.hook.api.AroundCallback around(io.github.jichuo1.meguviz.hook.api.AroundCallback);
   public int pendingCount();
   public long droppedCount();
@@ -329,6 +354,7 @@ public final class io.github.jichuo1.meguviz.hook.core.HookEnvironment implement
   public static io.github.jichuo1.meguviz.hook.core.HookEnvironment create(io.github.jichuo1.meguviz.hook.core.spi.HookBackend, io.github.jichuo1.meguviz.hook.core.spi.MemberResolver, io.github.jichuo1.meguviz.hook.core.DiagnosticsSink);
   public io.github.jichuo1.meguviz.hook.api.BackendCapabilities capabilities();
   public synchronized io.github.jichuo1.meguviz.hook.api.RegistrationReceipt install(io.github.jichuo1.meguviz.hook.api.HookSpec);
+  public io.github.jichuo1.meguviz.hook.api.RegistrationReceipt installRequired(io.github.jichuo1.meguviz.hook.api.HookSpec);
   public synchronized java.util.List<io.github.jichuo1.meguviz.hook.api.RegistrationReceipt> installAll(java.lang.Iterable<io.github.jichuo1.meguviz.hook.api.HookSpec>);
   public synchronized void installAll(java.lang.Iterable<io.github.jichuo1.meguviz.hook.api.HookSpec>, java.util.function.Consumer<? super io.github.jichuo1.meguviz.hook.api.RegistrationReceipt>);
   public synchronized io.github.jichuo1.meguviz.hook.core.HookEnvironment$InstallResolutionResult installWithResolutionDiagnostics(io.github.jichuo1.meguviz.hook.api.HookSpec);
@@ -387,6 +413,10 @@ final class io.github.jichuo1.meguviz.hook.core.HookEnvironment$PreparedPayload 
 }
 Compiled from "HookEnvironment.java"
 final class io.github.jichuo1.meguviz.hook.core.HookEnvironment$ResolutionFailureCapture {
+}
+Compiled from "HookInstallException.java"
+public final class io.github.jichuo1.meguviz.hook.core.HookInstallException extends java.lang.IllegalStateException {
+  public io.github.jichuo1.meguviz.hook.api.RegistrationReceipt receipt();
 }
 Compiled from "InFlightCounter.java"
 final class io.github.jichuo1.meguviz.hook.core.InFlightCounter extends java.util.concurrent.atomic.AtomicInteger {
@@ -450,7 +480,7 @@ class io.github.jichuo1.meguviz.hook.core.InvocationFrame$BorrowedInvocation imp
   public io.github.jichuo1.meguviz.hook.api.CallOutcome$State proceedState();
 }
 Compiled from "InvocationFrame.java"
-final class io.github.jichuo1.meguviz.hook.core.InvocationFrame$ResultSlot implements io.github.jichuo1.meguviz.hook.api.InvocationResult {
+final class io.github.jichuo1.meguviz.hook.core.InvocationFrame$ResultView implements io.github.jichuo1.meguviz.hook.api.InvocationResult {
   public boolean hasReturned();
   public boolean hasThrown();
   public java.lang.Object getResult();

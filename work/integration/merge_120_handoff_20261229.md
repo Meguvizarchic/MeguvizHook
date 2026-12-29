@@ -1,0 +1,91 @@
+# 1.2.0 合入 main 工作区：进度交接（2026-12-29）
+
+未提交、未推送。release 工作区只读，未改动。真机做过两轮功能 cell，见下文；两轮都早于“六部审查后的修改”一节。
+
+## 已完成
+
+- BIL 依赖对齐：见 `bil_dependency_alignment_20261229.json`。CI 的 JDK 27 未验证。
+- B08：40 ms 测试时限在高负载下过短；只改两份 `B08RunnerTest`。同样负载下改前 3/3 失败，改后 3/3 通过。
+- 1.2.0 合入：新增 38、自动合并 16、采用 release 8、`RefWaiterPolicyEvidenceTest` 采用 release 版并保留许可证头；共补 25 个许可证头。
+- 合入前备份：`work/evidence/local/merge-120-20261229/main-before-merge.patch`（不含未跟踪文件）。
+- 合入后通过：`test`、`legacyRefTest`、两个样例、`apiCheck`（含 `hook-dex-bridge`）、`lint`、`assembleRelease`。
+- 根 `build.gradle.kts` 保留 `0.1.0-SNAPSHOT`；`hook-ref-bridge/build.gradle.kts` 保留新写法。
+- 两份 Ref 桥 `.pro` 规则内容不同（中断来源 / raw 与 isCurrent），都要保留。
+- `tools/central` 支持第 8 个模块，并精确校验 Ref/Dex 依赖；15 项测试通过（跳过 1）。
+- 文档与 Skill 已改为 8 模块口径，补齐 Dex 桥、接收端切片、批帧会话、`installAll(onReceipt)`；`docs/HANDOFF.md`、`work/progress.json` 的发布状态已修正。
+- `dexmeguviz-android` 移入版本目录；`verify.yml` 增加 `hook-dex-bridge` 单测与 release 构建；`dex-ref-hook-consumer` 的 AGP 对齐到 9.5.3。
+- 8 模块本地候选包（演练版本 1.2.1，未签名、未上传）：120 个文件，`central-consumer` 的 `gradle` / `pom` 模式与 APK 检查通过。
+- `dex-ref-hook-consumer`：以本地演练目录 `build/local-rehearsal-120-20261229`（版本号 1.2.0，仅本地，禁止上传）跑 `gradle` / `pom` 模式，debug、R8 release、lint 通过；core 与 Dex 桥 SHA-256 与本地产物一致。Ref、Dex、BOM 来自 Central。
+- `tools/device-cell` 17 项、`tools/performance` 348 项通过。
+
+## 已采用的优化：`InvocationFrame` 与 after 结果
+
+- frame 64 → 56 字节；after 结果存入 frame，`ResultSlot`（32 字节）改为仅单 after 使用的 `ResultView`（16 字节）。
+- JMH（宿主 JDK 17）：带 after 的形状更快，单 before 基本持平，6 轮复测未重现回退；数据见 `docs/research/hotpath-round-3.md`。ART 未测。
+- `work/hook/api_dump_hook-core.txt` 已更新，仅包内可见的 `ResultSlot` 换成 `ResultView`。
+- 新增测试 `earlyOutcomeSetByCastingInAnAfterCallbackDoesNotChangeTheResult`，改前基线同样通过。
+- 单测通过：`hook-core`、`hook-testing`、`hook-dsl`、`hook-ref-bridge`、两代 backend。
+- 新增回归测试 `earlyOutcomeSetWhileDownstreamRunsWinsOverTheDownstreamOutcome`：新实现与改前基线都通过，去掉覆盖保护的变体按预期失败。
+- 基线类路径、变体与日志：`work/evidence/local/opt-20261229/`。
+- 上述候选包与演练目录均不含此优化，已用新目录重新生成并验证：`build/central-candidate-opt-20261229`（1.2.1）、`build/local-rehearsal-opt-20261229`（1.2.0，仅本地，禁止上传），均未签名。
+- 优化后通过：`test`、`legacyRefTest`、两个样例、`apiCheck`、`lint`、`assembleRelease`、`assembleDeviceTest`；`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式。
+
+## 真机功能 cell（API 102，2026-12-29）
+
+- 设备：OPPO PMA110，Android 17（SDK 37），arm64-v8a，user 版；框架 LSPosed 2.2.2 (7954)，`lspctl status` 报告 API 102。
+- APK 为含本轮优化的 `deviceTest` 构建，SHA-256：host `1df812d103fd1208cc31851623041e763ba26ec9ce705fe2ec8cc1d68b338f62`，module-102 `f1f8390d55977a7fefdbc9b7fc66052197d318bbb9bee2a29d573506e99c4c41`。
+- 结果：run `f2ebdcd8-7809-4ff1-98e2-8effaa8565e1`，PID 26012，9 项 check 全部通过；`verify_log.py --backend 102` 退出码 0。
+- 模块启用与作用域经用户同意用 `lspctl` 设置，仅限 `devicehost`；结束后已停用模块、清除作用域、卸载两个测试包，其他模块的启用状态前后一致。
+- 证据：`work/evidence/local/device-20261229-PMA110-cell102/`（被 git 忽略，仅本地）；原始日志 `run-094003.log` 的 SHA-256 为 `d14dec8452bf461aef95f7d40a5e1f389e3a9b7b1165583095235876ec323b9d`。
+- 范围：单设备、单次运行的功能检查，不是性能数据，也不覆盖原生 101 框架。
+- 该次 cell 的回调只有 `before` + `setEarlyResult`，未执行 after、before+after、around；由下面的版本 3 补上。
+
+### 协议版本 3 复测（同一设备，2026-12-29）
+
+- 新增形状：单 after、before+after、around、提前结果加 after、after 接管原方法异常。
+- API 102 后端：run `3d630d3c-59e5-4522-81b2-f0942ebce72d`，PID 22938，15 项 check 通过，核验器退出码 0。
+- API 101 后端：run `205fdfaa-aa86-4139-89a5-942bc6102f77`，PID 24472，15 项 check 通过，核验器退出码 0。运行在 API 102 框架上，不等于原生 101 框架覆盖。
+- APK SHA-256：host `5f4ec80cf2cae68c8a9b023382a55bd9fcef6dba4d44d06dd10f7acf6a0c057d`，101 `72181ce8004ea17bc1d05316216d2233499834c7d4586193d387aa69547999a2`，102 `7ca60c83c8e370a282d4703fcbf8dbd81eb2871f484dbe1837c9faa9fa4eaa2d`。构建早于其后对 `TraceBatchPoller` 与 `BinderTrace102` 的修改。
+- 证据与脚本：`work/evidence/local/device-20261229-PMA110-cell-v3/`。结束后已清理，其他模块状态不变。
+
+## 六部审查后的修改
+
+六部报告已全部收到，无高危缺陷。以下各项已逐条对照源码复核。
+
+- 诊断：`TraceBatchPoller.scheduleDeadline` 补空值检查；`BinderTrace102` 写入失败后归还缓冲。尾随字节的帧在借用缓冲前就被拒绝，坏帧归还这一支没有被用例覆盖。
+- 安装与关闭：Ref 批次打开失败、批次关闭失败漏报、致命关闭先移除已恢复注册；`TargetSpec.parameters` 拒绝 `null` 元素；两后端前置拒绝抽象方法与 `Constructor.newInstance`。
+- 解析器返回 `null` 或含 `null` 成员时，`install` / `installAll` / `replace` 返回 `FAILED`，不再抛空指针，也不影响同批其他 Hook。行为变化：`FIRST` 策略下 `[成员, null]` 以前能装上，现在失败，与 `prepareConcurrently` 的 `INVALID_RESULT` 一致。还原检查后两个新用例均失败。
+- 新增 API：`CallbackExceptionTracker.beforeArgs`、`beforeMutableArgs`、`afterArgs`。`hook-core` 基线只多这三行。
+- 门禁：`apiCheck` 覆盖全部 8 个模块；新增 `tools/ci/test_repository_consistency.py`；`verify.yml` 增加缓存与三类检查，尚未在远端运行。
+- 构建清理：删去未用仓库与依赖，`jol-core` 移入版本目录。
+- 文档：修正接入指南中写反的轮询间隔与最大等待；两个样例去掉多余的 `access(READ_ARGS)`。
+- 本地验证：`test`、`legacyRefTest`、`apiCheck`、`lint`、`assembleRelease`、`assembleDeviceTest` 通过，测试报告共 1100 项，无失败、无跳过。
+
+- 契约样例：`:sample-java-contracts:run`、`:sample-kotlin-contracts:run` 通过；`tools/ci/test_runtime_dependencies.sh` 通过。
+- Python 工具测试：`tools/ci` 6 项、`tools/central` 15 项（跳过 1）、`tools/device-cell` 20 项、`tools/performance` 348 项，均通过。
+- 真机复测（含以上修改，PMA110，Android 17，LSPosed 2.2.2 / API 102）：两后端各 15 项 check 通过，核验退出码 0，测试包已卸载，其他模块状态不变。102 run `669ede86-d14c-417b-8eaf-9536ad2f9dbc`，101 run `d2c4a70c-ed73-4db0-8e77-1feebf2de34f`。101 后端运行在 API 102 框架上，不等于原生 101 框架覆盖。证据在 `work/evidence/local/device-20261229-PMA110-cell-v3/`，脚本为 `run_cell_wave3.ps1`。
+
+- 类型检查：新增 `PrimitiveTypeMatrixTest`，覆盖 8 种基本类型在常量替换、提前结果、参数写入、after 结果四条路径上的错配；三处检查各放宽一次，均有用例失败。
+- 候选包（未签名、未上传）：`build/central-candidate-wave3-20261229`（1.2.1）与 `build/local-rehearsal-wave3-20261229`（1.2.0，仅本地，禁止上传）。`central-consumer` 与 `dex-ref-hook-consumer` 的 `gradle` / `pom` 模式均通过，APK 均为当次生成。日志在 `work/evidence/local/wave3-20261229/`。
+
+- 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
+- 真机性能方案草案：`docs/research/device-performance-plan.md`，未执行。BIL 记录的 956 / 2673 ns 含其适配层，且很可能测自 debug 包（BIL 未设 `testBuildType`，当次构建类型无记录），待 release 形态复测。
+
+复核后不改：
+
+- `MatchPolicy.ALL` 不去重：`PreparedInstallContractTest.allRetainsDuplicates` 固定了保留重复目标及顺序。
+- 异常的 `getMessage()` 抛错：安装路径已有专门处理，替换路径在读取消息前已完成清理。
+- 调用帧构造失败直接向外抛：`Dispatcher.dispatchValue` 的注释已写明，两条分发路径一致。
+- 不加 `replaceDefault()`：BIL 的 `intercept()` 确实按返回类型取默认值，但由其门面自行算出后走 `replaceConstant`，已能满足；SDK 再加一个入口只省去这段换算。（此前写的“都由调用方给出值”不准确。）
+
+## 未验证
+
+- `dex-ref-hook-consumer/run_host.py`（真实 JNI 宿主运行）未跑：需要来源明确的宿主 JNI DLL。
+- CI JDK 27：12-25 两次 `Verify` 失败是因为 `api.adoptium.net` 临时下线，JDK 未装上，测试未运行；12-29 查询该接口已恢复。当前工作区未推送，尚无对应的 CI 结果。
+- 真机性能（A/A、ART 分配与时延）、原生 101 框架。
+
+## 待办
+
+1. 经用户同意后提交并推送分支，在远端跑 `Verify`（含 CI JDK 27）。
+2. 用户确认 `docs/research/device-performance-plan.md` 与设备时间后，先做 A 层，再准备 A/A 数据供冻结 `GATE-002`。
+3. 推送和发版另行征得同意。

@@ -37,7 +37,7 @@ tasks.register("verifyResolvedDependencies") {
         }
         val refs = modules.filter { it.group == "io.github.jichuo1.meguviz" }
             .associate { it.module to it.version }
-        check(refs == mapOf("meguviz-ref-core" to "1.0.0")) { "unexpected Ref dependency graph: $refs" }
+        check(refs == mapOf("meguviz-ref-core" to "1.2.0")) { "unexpected Ref dependency graph: $refs" }
         check(modules.none { it.group == "io.github.libxposed" }) { "framework leaked into Ref bridge runtime" }
         println("ANDROID_REF_DEPENDENCIES_OK framework_runtime=false")
     }

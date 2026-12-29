@@ -125,6 +125,29 @@ try (HookEnvironment env = HookEnvironment.create(backend)) {
 }
 ```
 
+- `FakeBackend` 只调用普通 `DispatchChannel.dispatch()`，不走 101/102 后端使用的直接值与 flyweight 快路径。它验证的是回调语义；快路径、框架行为与性能须另用对应后端验证。
+- 未用 `onTarget` 设置行为的目标，其原方法固定返回 `null`，不会执行真实方法体。
+
+### 模式 7：构造器 Hook 取得新对象 → `constructorReceiver()`
+
+**迁移前：** 经典回调用 `param.thisObject`，裸 libxposed 用 `chain.getThisObject()`。
+
+**迁移后：** 构造器目标的 `thisObject()` 始终返回 `null`，改用 `constructorReceiver()`：
+
+```java
+RegistrationReceipt receipt = environment.install(
+        HookSpec.forMember("feature.view-init", "my-module", viewConstructor)
+                .after((invocation, result) -> {
+                    Object created = invocation.constructorReceiver();
+                    if (created != null && !result.hasThrown()) decorate(created);
+                })
+                .build());
+```
+
+- 对普通方法和静态方法，`constructorReceiver()` 返回 `null`；实例方法继续用 `thisObject()`。
+- before 阶段对象尚未初始化完成；after 阶段非空也不代表构造成功，须检查 `result.hasThrown()`。
+- 无需读参权限，默认 `NO_ARGS` 即可；`invocation` 仍只能在本次回调内使用。
+
 ## 2. 生命周期、借用与隔离铁律
 
 1. **借用生命周期**：`HookInvocation` 只能在回调线程且回调返回前读取；禁止传入异步任务或保存至字段。`around` 中如需采样当前参数槽，使用 `InvocationArguments.copyOf(invocation)`。
@@ -139,6 +162,7 @@ try (HookEnvironment env = HookEnvironment.create(backend)) {
 | 回调读参抛 `HookContractException` | 使用了 `before` / `after`（默认 `NO_ARGS`）却调用了参数 getter | 改用 `beforeArgs` / `afterArgs` 或显式设置 `access(ParameterAccess.READ_ARGS_VIEW)` |
 | `HookSpec.Builder.build()` 报错 `typed argument callbacks require...` | 显式声明了 `access(NO_ARGS)` 却混用 `beforeArgs` 等类型化回调 | 去掉冲突的 `access(...)` 让其自动推导，或使用匹配的读写形状 |
 | `RegistrationReceipt.Status.CONFLICT` | 同一 `HookId` 已存在且回调对象/策略/目标不完全一致 | 需幂等时复用同一回调和常量实例；需更新回调时改用 `replace` 或先 `close()` 旧句柄 |
+| 构造器回调中 `thisObject()` 为 `null` | 构造器的接收对象由单独方法提供 | 改用 `constructorReceiver()`，见模式 7 |
 | `ALREADY_INSTALLED` 返回 `registration() == null` | 配置完全一致，SDK 未新建代次 | 属于正常满足状态（`isSatisfied() == true`），继续管理初次安装时保留的句柄 |
 | `UNSUPPORTED_CAPABILITY` | 选用了当前后端不支持的能力（如在 API 101 请求 `HOT_RELOAD`） | 检查 `environment.capabilities()`；API 101 保持单代使用或升级至 API 102 后端 |
 | `TARGET_MISSING` / `AMBIGUOUS_TARGET` | 描述符未命中或 `UNIQUE` 下命中多重载 | 检查 `ClassLoader`、类型名（注意内部类 `$` 与数组 `[` 写法），补全参数类型或改用 `TargetSpec.ofMember` |

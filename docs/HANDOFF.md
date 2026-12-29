@@ -1,6 +1,6 @@
 # 项目状态
 
-Maven Central 已发布 `io.github.jichuo1.meguviz.hook` 的 `1.0.0`，包含 API、核心、DSL、测试工具和 API101／102 后端。当前源码默认开发版本为 `0.1.0-SNAPSHOT`，包含发布版之后的改动；不能假定已发布制品包含这些改动。可选的 `hook-ref-bridge` 不在既有 1.0.0 六组件中。
+Maven Central 已发布 `io.github.jichuo1.meguviz.hook` 的 `1.2.0`，共 8 个制品，由 `meguviz-bom:1.2.0` 统一管理。仓库源码包含全部 8 个模块，默认开发版本为 `0.1.0-SNAPSHOT`，可能含尚未发布的后续改动；不能假定已发布制品包含这些改动。
 
 发布当前源码需要选择尚未占用的版本、固定源码及模块清单，并重新构建、核验和签名。发布要求及命令见[中央仓库发布说明](maven-central.md)。
 

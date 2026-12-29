@@ -25,7 +25,7 @@ import static org.junit.Assert.*;
 
 /** Batch appends through one caller-provided stream; no service, device or filesystem is used. */
 public final class ModuleRemoteTraceBatchWriterTest {
-    private static final class Opened extends ByteArrayOutputStream {
+    private static class Opened extends ByteArrayOutputStream {
         int flushes;
         int closes;
         int writes;
@@ -103,4 +103,35 @@ public final class ModuleRemoteTraceBatchWriterTest {
         assertEquals(1, opened.size());
         assertEquals("{\"n\":1}\n{\"n\":2}\n", new String(opened.get(0).toByteArray(), StandardCharsets.UTF_8));
     }
+    @Test public void slicedBatchUsesOneStreamAndPreflightsAllRecordLimits() throws Exception {
+        byte[] a = utf8("a\n");
+        byte[] b = utf8("bbb\n");
+        int length = 16 + a.length + b.length;
+        ByteBuffer buffer = ByteBuffer.allocate(3 + length);
+        buffer.position(3);
+        byte[] frame = buffer.putInt(0x4d484231).putInt(2)
+                .putInt(a.length).put(a).putInt(b.length).put(b).array();
+        List<Opened> opened = new ArrayList<>();
+        ModuleRemoteTraceWriter102.AppendStreamOpener opener = name -> {
+            Opened stream = new Opened() {
+                @Override public synchronized void write(byte[] bytes, int offset, int count) {
+                    assertSame(frame, bytes);
+                    super.write(bytes, offset, count);
+                }
+            };
+            opened.add(stream);
+            return stream;
+        };
+        JsonLineTraceTransport.SlicedRecordWriter limited =
+                new ModuleRemoteTraceWriter102("trace.jsonl", 3, opener).slicedBatchReceiver(4096, 32);
+        assertThrows(IllegalArgumentException.class, () -> limited.writeRecord(frame, 3, length));
+        assertTrue(opened.isEmpty());
+        new ModuleRemoteTraceWriter102("trace.jsonl", 16, opener).slicedBatchReceiver(4096, 32)
+                .writeRecord(frame, 3, length);
+        assertEquals(1, opened.size());
+        assertArrayEquals(utf8("a\nbbb\n"), opened.get(0).toByteArray());
+        assertEquals(1, opened.get(0).flushes);
+        assertEquals(1, opened.get(0).closes);
+    }
+
 }

@@ -9,6 +9,7 @@
 package io.github.jichuo1.meguviz.hook.testing.conformance;
 
 import io.github.jichuo1.meguviz.hook.api.BeforeCallback;
+import io.github.jichuo1.meguviz.hook.api.HookSpec;
 import io.github.jichuo1.meguviz.hook.core.CallbackExceptionTracker;
 import io.github.jichuo1.meguviz.hook.core.HookEnvironment;
 import io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport;
@@ -91,6 +92,88 @@ public final class CallbackExceptionTrackerTest {
             assertEquals(CallbackExceptionTracker.Stage.OBSERVED_THROWABLE, records.get(0).stage());
             assertSame(early, records.get(0).failure());
         } finally { env.close(); }
+    }
+
+    @Test public void typedBeforeCallbacksKeepArgumentsFailureIdentityAndStage() throws Throwable {
+        FakeBackend backend = FakeBackend.create();
+        backend.onTarget(ADD, (self, args) -> (Integer) args[0] + (Integer) args[1]);
+        HookEnvironment env = HookEnvironment.create(backend);
+        CallbackExceptionTracker tracker = new CallbackExceptionTracker("process-typed", 4);
+        RuntimeException readFailure = new IllegalStateException("read");
+        RuntimeException writeFailure = new IllegalStateException("write");
+        try {
+            TestSupport.installOrFail(env, TestSupport.spec("trace.typed.before", ADD)
+                    .beforeArgs(tracker.beforeArgs(invocation -> {
+                        if ((Integer) invocation.getArgument(0) == 1) throw readFailure;
+                    }))
+                    .beforeMutableArgs(tracker.beforeMutableArgs(invocation -> {
+                        if ((Integer) invocation.getArgument(0) == 2) throw writeFailure;
+                        invocation.setArgument(0, 10);
+                    })).build());
+            assertEquals(14, backend.call(ADD, null, 3, 4));
+            assertEquals("success adds no record", 0, tracker.pendingCount());
+            assertSame(readFailure, TestSupport.capture(() -> backend.call(ADD, null, 1, 4)));
+            assertSame(writeFailure, TestSupport.capture(() -> backend.call(ADD, null, 2, 4)));
+            List<CallbackExceptionTracker.Event> records = new ArrayList<CallbackExceptionTracker.Event>();
+            assertEquals(2, tracker.deliver(records::add, 4));
+            assertSame(readFailure, records.get(0).failure());
+            assertSame(writeFailure, records.get(1).failure());
+            assertEquals(CallbackExceptionTracker.Stage.BEFORE, records.get(0).stage());
+            assertEquals(CallbackExceptionTracker.Stage.BEFORE, records.get(1).stage());
+            assertEquals("trace.typed.before", records.get(1).hookId().value());
+        } finally { env.close(); }
+    }
+
+    @Test public void typedAfterCallbackObservesOnlyWhenAsked() throws Throwable {
+        for (boolean observe : new boolean[]{true, false}) {
+            FakeBackend backend = FakeBackend.create();
+            RuntimeException original = new IllegalArgumentException("original");
+            RuntimeException after = new IllegalStateException("after");
+            backend.onTarget(ADD, (self, args) -> { throw original; });
+            HookEnvironment env = HookEnvironment.create(backend);
+            CallbackExceptionTracker tracker = new CallbackExceptionTracker("process-typed", 4);
+            try {
+                TestSupport.installOrFail(env, TestSupport.spec("trace.typed.after", ADD)
+                        .afterArgs(tracker.afterArgs((invocation, result) -> {
+                            assertEquals(2, invocation.getArgument(1));
+                            throw after;
+                        }, observe)).build());
+                assertSame(original, TestSupport.capture(() -> backend.call(ADD, null, 1, 2)));
+                List<CallbackExceptionTracker.Event> records = new ArrayList<CallbackExceptionTracker.Event>();
+                assertEquals(observe ? 2 : 1, tracker.deliver(records::add, 4));
+                if (observe) {
+                    assertEquals(CallbackExceptionTracker.Stage.OBSERVED_THROWABLE, records.get(0).stage());
+                    assertSame(original, records.get(0).failure());
+                }
+                CallbackExceptionTracker.Event last = records.get(records.size() - 1);
+                assertEquals(CallbackExceptionTracker.Stage.AFTER, last.stage());
+                assertSame(after, last.failure());
+            } finally { env.close(); }
+        }
+    }
+
+    @SuppressWarnings("removal")
+    @Test public void typedCallbacksRethrowFatalWithoutQueueing() throws Throwable {
+        ThreadDeath fatal = new ThreadDeath();
+        CallbackExceptionTracker tracker = new CallbackExceptionTracker("process-typed", 2);
+        List<HookSpec> specs = new ArrayList<HookSpec>();
+        specs.add(TestSupport.spec("trace.fatal.read", ADD)
+                .beforeArgs(tracker.beforeArgs(invocation -> { throw fatal; })).build());
+        specs.add(TestSupport.spec("trace.fatal.write", ADD)
+                .beforeMutableArgs(tracker.beforeMutableArgs(invocation -> { throw fatal; })).build());
+        specs.add(TestSupport.spec("trace.fatal.after", ADD)
+                .afterArgs(tracker.afterArgs((invocation, result) -> { throw fatal; }, true)).build());
+        for (HookSpec spec : specs) {
+            FakeBackend backend = FakeBackend.create();
+            backend.onTarget(ADD, (self, args) -> 3);
+            HookEnvironment env = HookEnvironment.create(backend);
+            try {
+                TestSupport.installOrFail(env, spec);
+                assertSame(fatal, TestSupport.capture(() -> backend.call(ADD, null, 1, 2)));
+                assertEquals(0, tracker.pendingCount());
+                assertEquals(0L, tracker.droppedCount());
+            } finally { env.close(); }
+        }
     }
 
     @SuppressWarnings("removal")

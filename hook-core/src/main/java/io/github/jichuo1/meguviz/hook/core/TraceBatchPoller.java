@@ -460,7 +460,8 @@ public final class TraceBatchPoller implements AutoCloseable {
     private void scheduleDeadline(long ticket, long seq, long target, long delay) {
         ScheduledFuture<?> installed;
         try {
-            installed = executor.schedule(() -> deadlineTick(ticket, seq, target), delay, TimeUnit.NANOSECONDS);
+            installed = Objects.requireNonNull(executor.schedule(
+                    () -> deadlineTick(ticket, seq, target), delay, TimeUnit.NANOSECONDS), "scheduled deadline");
         } catch (Throwable failure) {
             synchronized (this) {
                 schedulingFailure = failure;

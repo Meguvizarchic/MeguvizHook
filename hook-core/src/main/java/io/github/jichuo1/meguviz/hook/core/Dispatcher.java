@@ -104,7 +104,8 @@ final class Dispatcher {
                                                BackendInvocation backend, DiagnosticsSink diagnostics) {
         InvocationFrame frame = new InvocationFrame(plan, backend);
         try {
-            return dispatchSingleAfter(plan, callback, frame, diagnostics).dispatchResult();
+            dispatchSingleAfter(plan, callback, frame, diagnostics);
+            return frame.dispatchResult();
         } finally {
             frame.invalidate();
         }
@@ -122,37 +123,35 @@ final class Dispatcher {
 
     private static Object singleAfterValue(BoundPlan plan, AfterCallback callback, InvocationFrame frame,
                                            DiagnosticsSink diagnostics) throws Throwable {
-        InvocationFrame.ResultSlot slot;
         try {
-            slot = dispatchSingleAfter(plan, callback, frame, diagnostics);
+            dispatchSingleAfter(plan, callback, frame, diagnostics);
         } catch (Throwable fatal) {
             // Only fatal VM events escape the single-after state machine.
             frame.invalidate();
             throw fatal;
         }
         frame.invalidate();
-        return slot.dispatchValue();
+        return frame.dispatchValue();
     }
 
     /**
-     * A sole after callback is the frame's only borrow. The result slot remains a distinct object
+     * A sole after callback is the frame's only borrow. The result view remains a distinct object
      * but can use the frame lifetime directly, eliminating two per-callback wrappers. Expire both
      * before handling failure or calling diagnostics, just as the ordinary borrowed view does.
      */
-    private static InvocationFrame.ResultSlot dispatchSingleAfter(BoundPlan plan, AfterCallback callback,
-                                                       InvocationFrame frame, DiagnosticsSink diagnostics) {
-        InvocationFrame.ResultSlot slot = frame.resultSlot();
+    private static void dispatchSingleAfter(BoundPlan plan, AfterCallback callback,
+                                            InvocationFrame frame, DiagnosticsSink diagnostics) {
         Throwable originalFailure = null;
         try {
-            slot.initReturned(frame.proceedDownstream());
+            frame.initReturned(frame.proceedDownstream());
         } catch (Throwable failure) {
             if (TypeChecks.isFatal(failure)) throw TypeChecks.fatal(failure);
             originalFailure = failure;
-            slot.initThrown(failure);
+            frame.initThrown(failure);
         }
         try {
             try {
-                callback.after(frame, slot);
+                callback.after(frame, frame.resultView());
             } finally {
                 frame.invalidate();
             }
@@ -161,7 +160,7 @@ final class Dispatcher {
             frame.rethrowObservedFatal();
             if (TypeChecks.isFatal(failure)) throw TypeChecks.fatal(failure);
             if (originalFailure == null) {
-                slot.initThrown(failure);
+                frame.initThrown(failure);
             } else {
                 try {
                     diagnostics.record(new DiagnosticsSink.Event(
@@ -170,10 +169,9 @@ final class Dispatcher {
                 } catch (Throwable diagnosticFailure) {
                     if (TypeChecks.isFatal(diagnosticFailure)) throw TypeChecks.fatal(diagnosticFailure);
                 }
-                slot.restoreOriginal(originalFailure);
+                frame.initThrown(originalFailure);
             }
         }
-        return slot;
     }
 
     /**
@@ -234,19 +232,18 @@ final class Dispatcher {
             return frame.proceedDownstream();
         }
 
-        InvocationFrame.ResultSlot slot = frame.resultSlot();
         Throwable originalFailure = null;
         if (frame.hasEarlyOutcomeForDispatch()) {
-            frame.initializeEarlyResult(slot);
+            frame.initializeEarlyResult();
         } else {
             try {
-                slot.initReturned(frame.proceedDownstream());
+                frame.initReturned(frame.proceedDownstream());
             } catch (Throwable failure) {
                 if (TypeChecks.isFatal(failure)) {
                     throw TypeChecks.fatal(failure);
                 }
                 originalFailure = failure;
-                slot.initThrown(failure);
+                frame.initThrown(failure);
             }
         }
 
@@ -283,16 +280,16 @@ final class Dispatcher {
                 }
             }
             if (firstAfterFailure != null) {
-                // Continue the remaining after callbacks, but do not let later slot writes erase a
+                // Continue the remaining after callbacks, but do not let later result writes erase a
                 // failure already fixed by the contract. The original exception has precedence.
                 if (originalFailure != null) {
-                    slot.restoreOriginal(originalFailure);
+                    frame.initThrown(originalFailure);
                 } else {
-                    slot.initThrown(firstAfterFailure);
+                    frame.initThrown(firstAfterFailure);
                 }
             }
         }
-        return slot.dispatchValue();
+        return frame.dispatchValue();
     }
 
     private static Object runAround(BoundPlan plan, InvocationFrame frame) throws Throwable {

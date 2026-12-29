@@ -59,6 +59,25 @@ def replacement_events_101():
     return items
 
 
+SHAPES = {
+    "after_call": "value=105,calls=1,before=0,after=1,around=0,seen=5,entry=RESTORED",
+    "before_after_call": "value=105,calls=1,before=1,after=1,around=0,seen=5,entry=RESTORED",
+    "around_call": "value=305,calls=1,before=0,after=0,around=1,seen=5,entry=RESTORED",
+    "early_after_call": "value=150,calls=0,before=1,after=1,around=0,seen=50,entry=RESTORED",
+    "after_throw_call": "value=7,calls=1,before=0,after=1,around=0,seen=IllegalStateException,entry=RESTORED",
+    "shapes_restored_call": "value=5,calls=1,before=0,after=0,around=0,seen=none,entry=none",
+}
+
+
+def shape_events(backend):
+    items = events("102")
+    items[-1:-1] = [dict(items[1], name=name, detail=detail) for name, detail in SHAPES.items()]
+    for item in items:
+        item["backend"] = backend
+    items[0]["probe_version"] = 3
+    return items
+
+
 def lines(items, prefix_pid=PID):
     return ["11-01 10:20:30.123 %5d  5678 I MeguvizHookCell: " % prefix_pid + json.dumps(item) + "\n"
             for item in items]
@@ -118,14 +137,38 @@ class DeviceCellLogTest(unittest.TestCase):
         self.assertEqual("fail", verify(lines(new_as_old), "101", RUN, PID)[0])
 
     def test_unknown_or_wrongly_typed_probe_version_fails(self):
-        for value in (True, None, "2", 0, 3):
-            with self.subTest(version=value):
-                items = replacement_events_101()
-                items[0]["probe_version"] = value
-                self.assertEqual("fail", verify(lines(items), "101", RUN, PID)[0])
-        items = events("102")
-        items[0]["probe_version"] = 2
-        self.assertEqual("fail", verify(lines(items), "102", RUN, PID)[0])
+        for backend, values in (("101", (True, None, "2", 0, 4)), ("102", (True, None, "3", 0, 2, 4))):
+            for value in values:
+                with self.subTest(backend=backend, version=value):
+                    items = shape_events(backend)
+                    items[0]["probe_version"] = value
+                    self.assertEqual(("fail", "unsupported probe version"),
+                                     verify(lines(items), backend, RUN, PID)[:2])
+
+    def test_shape_protocol_passes_for_both_backends(self):
+        for backend in CHECKS:
+            with self.subTest(backend=backend):
+                status, _, metadata = verify(lines(shape_events(backend)), backend, RUN, PID)
+                self.assertEqual("pass", status)
+                self.assertEqual(3, metadata["probe_version"])
+
+    def test_shape_checks_are_required_only_by_their_protocol(self):
+        missing = events("102")
+        missing[0]["probe_version"] = 3
+        self.assertEqual("fail", verify(lines(missing), "102", RUN, PID)[0])
+        self.assertEqual("incomplete", verify(lines(missing[:-1]), "102", RUN, PID)[0])
+        extra = shape_events("102")
+        del extra[0]["probe_version"]
+        self.assertEqual("fail", verify(lines(extra), "102", RUN, PID)[0])
+
+    def test_contradictory_shape_detail_does_not_pass(self):
+        for name in SHAPES:
+            with self.subTest(name=name):
+                items = shape_events("102")
+                item = next(item for item in items if item["name"] == name)
+                item["detail"] = item["detail"].replace("value=", "value=1", 1)
+                self.assertEqual(("fail", "unexpected result at " + name),
+                                 verify(lines(items), "102", RUN, PID)[:2])
 
     def test_missing_terminal_event_is_incomplete(self):
         self.assertEqual("incomplete", verify(lines(events("102")[:-1]), "102", RUN, PID)[0])

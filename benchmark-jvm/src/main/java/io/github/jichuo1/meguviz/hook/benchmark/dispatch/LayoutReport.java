@@ -23,7 +23,7 @@ public final class LayoutReport {
             "io.github.jichuo1.meguviz.hook.core.InvocationFrame",
             "io.github.jichuo1.meguviz.hook.core.InvocationFrame$BorrowedInvocation",
             "io.github.jichuo1.meguviz.hook.core.InvocationFrame$AfterBorrow",
-            "io.github.jichuo1.meguviz.hook.core.InvocationFrame$ResultSlot",
+            "io.github.jichuo1.meguviz.hook.core.InvocationFrame$ResultView",
             "io.github.jichuo1.meguviz.hook.core.InFlightCounter",
             "io.github.jichuo1.meguviz.hook.core.DispatchResult",
             "io.github.jichuo1.meguviz.hook.api.CallOutcome",

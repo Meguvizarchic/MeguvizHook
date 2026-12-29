@@ -1,9 +1,9 @@
 # Central bundle 本地打包
 
-`make_bundle.py` 仅从显式 Maven staging 目录生成单个 ZIP，不签名、不上传。它覆盖七个
+`make_bundle.py` 仅从显式 Maven staging 目录生成单个 ZIP，不签名、不上传。它覆盖八个
 SDK 组件，并检查坐标、POM 元数据和项目间传递依赖、主制品／源码／文档归档、Gradle
 `.module` 引用及摘要；可选 Ref 桥的 API 依赖还必须精确指向已授权的
-`io.github.jichuo1.meguviz:meguviz-ref-core:1.0.0`。它还会为每个主文件生成 MD5 和 SHA-1。
+`io.github.jichuo1.meguviz:meguviz-ref-core:1.2.0`。它还会为每个主文件生成 MD5 和 SHA-1。
 
 ```text
 python tools/central/make_bundle.py --staging <staging> --version 1.0.1 \

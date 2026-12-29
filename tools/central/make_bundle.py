@@ -34,12 +34,21 @@ MODULES = {
     "hook-dsl": ("jar", ("hook-api", "hook-core")),
     "hook-testing": ("jar", ("hook-api", "hook-core")),
     "hook-ref-bridge": ("jar", ("hook-core",)),
+    "hook-dex-bridge": ("aar", ("hook-core",)),
     "backend-libxposed-101": ("aar", ("hook-api", "hook-core")),
     "backend-libxposed-102": ("aar", ("hook-api", "hook-core")),
 }
 REF_GROUP = "io.github.jichuo1.meguviz"
 REF_NAME = "meguviz-ref-core"
-REF_VERSION = "1.0.0"
+REF_VERSION = "1.2.0"
+DEX_GROUP = "io.github.jichuo1.dexmeguviz"
+DEX_NAME = "dexmeguviz-android"
+DEX_VERSION = "1.2.0"
+# Exact family dependencies outside GROUP; any other artifact from these groups is rejected.
+EXTERNAL = {
+    "hook-ref-bridge": {(REF_GROUP, REF_NAME): REF_VERSION},
+    "hook-dex-bridge": {(REF_GROUP, REF_NAME): REF_VERSION, (DEX_GROUP, DEX_NAME): DEX_VERSION},
+}
 MAX_FILE = 128 * 1024 * 1024
 MAX_TOTAL = 768 * 1024 * 1024
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
@@ -139,7 +148,8 @@ def verify_pom(data, artifact, version, required):
     if packaging != MODULES[artifact][0]:
         fail("wrong POM packaging: " + artifact)
     seen = set()
-    seen_ref = False
+    external = EXTERNAL.get(artifact, {})
+    seen_external = set()
     for dep in root.findall(ns + "dependencies/" + ns + "dependency"):
         group = xmltext(dep, ns + "groupId")
         name = xmltext(dep, ns + "artifactId")
@@ -149,21 +159,21 @@ def verify_pom(data, artifact, version, required):
             if (xmltext(dep, ns + "scope") or "compile") != "compile" or xmltext(dep, ns + "optional") == "true":
                 fail("non-API project dependency: " + artifact)
             seen.add(name)
-        if group == REF_GROUP:
-            if (artifact != "hook-ref-bridge" or name != REF_NAME or seen_ref
-                    or xmltext(dep, ns + "version") != REF_VERSION
+        if group in (REF_GROUP, DEX_GROUP):
+            if ((group, name) not in external or (group, name) in seen_external
+                    or xmltext(dep, ns + "version") != external[group, name]
                     or (xmltext(dep, ns + "scope") or "compile") != "compile"
                     or xmltext(dep, ns + "optional") == "true"):
-                fail("unexpected or invalid Ref dependency: " + artifact)
-            seen_ref = True
+                fail("unexpected or invalid external dependency: " + artifact)
+            seen_external.add((group, name))
         if group in ("junit", "io.github.libxposed"):
             fail("test or framework compileOnly dependency leaked: " + artifact)
         if artifact.startswith("backend-libxposed-") and group == "org.jetbrains.kotlin" and name.startswith("kotlin-stdlib"):
             fail("Kotlin runtime leaked into Java-only backend POM: " + artifact)
     if seen != set(required):
         fail("missing project dependencies: " + artifact)
-    if artifact == "hook-ref-bridge" and not seen_ref:
-        fail("missing Ref API dependency: " + artifact)
+    if seen_external != set(external):
+        fail("missing external API dependency: " + artifact)
 
 
 def verify_archive(data, role, artifact):
@@ -227,7 +237,8 @@ def verify_module(data, artifact, version, files):
         library_usages = set()
         for variant in module["variants"]:
             seen = set()
-            seen_ref = False
+            external = EXTERNAL.get(artifact, {})
+            seen_external = set()
             for dep in variant.get("dependencies", []):
                 group, name = dep["group"], dep["module"]
                 if group in ("junit", "io.github.libxposed"):
@@ -239,19 +250,19 @@ def verify_module(data, artifact, version, files):
                     if name in seen or name not in required or dep.get("version", {}).get("requires") != version:
                         fail("unexpected module project dependency: " + artifact)
                     seen.add(name)
-                if group == REF_GROUP:
-                    if (artifact != "hook-ref-bridge" or name != REF_NAME or seen_ref
-                            or dep.get("version", {}).get("requires") != REF_VERSION):
-                        fail("unexpected or invalid Ref module dependency: " + artifact)
-                    seen_ref = True
+                if group in (REF_GROUP, DEX_GROUP):
+                    if ((group, name) not in external or (group, name) in seen_external
+                            or dep.get("version", {}).get("requires") != external[group, name]):
+                        fail("unexpected or invalid external module dependency: " + artifact)
+                    seen_external.add((group, name))
             attributes = variant.get("attributes", {})
             usage = attributes.get("org.gradle.usage")
             if attributes.get("org.gradle.category") == "library" and usage in ("java-api", "java-runtime"):
                 library_usages.add(usage)
                 if seen != set(MODULES[artifact][1]):
                     fail("missing Gradle module project dependencies: " + artifact)
-                if artifact == "hook-ref-bridge" and not seen_ref:
-                    fail("missing Gradle module Ref dependency: " + artifact)
+                if seen_external != set(external):
+                    fail("missing Gradle module external dependency: " + artifact)
             for file in variant.get("files", []):
                 name = file["name"]
                 if name not in files or file.get("url") != name:

@@ -220,7 +220,7 @@ public final class JsonLineTraceTransport implements CallbackExceptionTracker.Tr
     }
 
     /**
-     * Per-call JSON byte emitter; no buffer is reused or shared across calls. Every write is
+     * JSON byte emitter, per-call by default or owned by an explicit batch session. Every write is
      * preceded by one capacity reservation covering its worst case, so runs of plain ASCII are
      * copied without a per-character check (a single record's non-ASCII tail is written in chunks
      * that fit instead, see singleRecordTail). A bounded emitter (batch frames) discards the bytes
@@ -257,6 +257,16 @@ public final class JsonLineTraceTransport implements CallbackExceptionTracker.Tr
         }
 
         int size() { return size; }
+
+        /** Forget the previous frame, including a record interrupted by a getter or writer failure. */
+        void reset() {
+            size = 0;
+            estimateEnd = 0;
+            grownPastEstimate = false;
+            recordStart = -1;
+            overflowed = false;
+        }
+
 
         void skip(int count) {
             reserve(count);

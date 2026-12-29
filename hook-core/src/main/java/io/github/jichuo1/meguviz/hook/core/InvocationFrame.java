@@ -50,16 +50,23 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
     // The flyweight READ_ARGS_VIEW reads slots through the accessor and leaves it null.
     private Object shapeState;
 
-    private CallOutcome.State proceedState = CallOutcome.State.NOT_CALLED;
-    private CallOutcome proceedOutcome = CallOutcome.notCalled();
+    // One frame exists per call, so states are bytes and the two outcomes share one reference. An
+    // explicit early outcome always wins over the proceed outcome, so only the winner is stored: the
+    // early value or throwable once earlyState is set, otherwise the completed proceed CallOutcome.
+    private static final byte NOT_CALLED = 0;
+    private static final byte RUNNING = 1;
+    private static final byte RETURNED = 2;
+    private static final byte THREW = 3;
+    private byte proceedState;
+    private byte earlyState;
+    private Object outcome;
     private Throwable observedFatal;
 
-    private boolean earlyOutcomeSet;
-    private Object earlyResult;
-    private Throwable earlyThrowable;
-
-    // Before-only and around registrations never need an after-stage result slot.
-    private ResultSlot resultSlot;
+    // After-stage result, initialized from the downstream or early outcome: the value for RETURNED,
+    // the throwable for THREW. Kept apart from outcome so that an after callback which reaches the
+    // early-outcome methods by casting cannot change the result.
+    private byte resultState;
+    private Object result;
 
     /** Ordinary transport through the backend's per-call adapter. */
     InvocationFrame(BoundPlan plan, BackendInvocation backend) {
@@ -167,32 +174,88 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
 
     /** The explicit early outcome: returns the early result or throws the early throwable. */
     Object earlyOutcome() throws Throwable {
-        if (earlyThrowable != null) throw earlyThrowable;
-        return earlyResult;
+        if (earlyState == THREW) throw (Throwable) outcome;
+        return outcome;
     }
 
-    void initializeEarlyResult(ResultSlot slot) {
-        if (earlyThrowable != null) slot.initThrown(earlyThrowable);
-        else slot.initReturned(earlyResult);
+    void initializeEarlyResult() {
+        resultState = earlyState;
+        result = outcome;
     }
 
     /** Internal access after the sole callback's borrowed frame has expired. */
     boolean hasEarlyOutcomeForDispatch() {
-        return earlyOutcomeSet;
+        return earlyState != NOT_CALLED;
     }
 
+    /** The completed proceed outcome; only meaningful without an explicit early outcome. */
     CallOutcome proceedOutcome() {
-        return proceedOutcome;
+        return (CallOutcome) outcome;
     }
 
     /** Internal outcome state after the only around callback's borrow has expired. */
     CallOutcome.State proceedStateForDispatch() {
-        return proceedState;
+        switch (proceedState) {
+            case RUNNING: return CallOutcome.State.RUNNING;
+            case RETURNED: return CallOutcome.State.RETURNED;
+            case THREW: return CallOutcome.State.THREW;
+            default: return CallOutcome.State.NOT_CALLED;
+        }
     }
 
-    ResultSlot resultSlot() {
-        if (resultSlot == null) resultSlot = new ResultSlot();
-        return resultSlot;
+    void initReturned(Object value) {
+        resultState = RETURNED;
+        result = value;
+    }
+
+    void initThrown(Throwable failure) {
+        resultState = THREW;
+        result = failure;
+    }
+
+    /** Internal access to the after-stage result, also after every borrow has expired. */
+    Object dispatchValue() throws Throwable {
+        if (resultState == THREW) throw (Throwable) result;
+        return result;
+    }
+
+    DispatchResult dispatchResult() {
+        return resultState == THREW
+                ? DispatchResult.threw((Throwable) result)
+                : DispatchResult.returned(result);
+    }
+
+    private boolean resultReturned() {
+        check();
+        return resultState == RETURNED;
+    }
+
+    private boolean resultThrown() {
+        check();
+        return resultState == THREW;
+    }
+
+    private Object resultValue() {
+        check();
+        return resultState == RETURNED ? result : null;
+    }
+
+    private Throwable resultThrowable() {
+        check();
+        return resultState == THREW ? (Throwable) result : null;
+    }
+
+    private void replaceResult(Object value) {
+        check();
+        TypeChecks.checkResultValue(plan, value);
+        initReturned(value);
+    }
+
+    private void replaceThrowable(Throwable throwable) {
+        check();
+        Objects.requireNonNull(throwable, "throwable");
+        rejectFatal(throwable);
+        initThrown(throwable);
     }
 
     BorrowedInvocation borrow() {
@@ -202,9 +265,13 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
 
     /** A distinct lease for one after callback that also serves as that callback's result view. */
     AfterBorrow borrowAfter() {
-        // The dispatcher initializes the shared result slot before the first after callback.
+        // The dispatcher initializes the shared result before the first after callback.
         check();
-        return new AfterBorrow();
+        return new AfterBorrow(this);
+    }
+
+    ResultView resultView() {
+        return new ResultView();
     }
 
     void rethrowObservedFatal() {
@@ -313,9 +380,8 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
     public void setEarlyResult(Object value) {
         check();
         TypeChecks.checkResultValue(plan, value);
-        earlyOutcomeSet = true;
-        earlyResult = value;
-        earlyThrowable = null;
+        earlyState = RETURNED;
+        outcome = value;
     }
 
     @Override
@@ -323,14 +389,14 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
         check();
         Objects.requireNonNull(throwable, "throwable");
         rejectFatal(throwable);
-        earlyOutcomeSet = true;
-        earlyThrowable = throwable;
+        earlyState = THREW;
+        outcome = throwable;
     }
 
     @Override
     public boolean hasEarlyOutcome() {
         check();
-        return earlyOutcomeSet;
+        return earlyState != NOT_CALLED;
     }
 
     @Override
@@ -339,38 +405,50 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
         if (plan.access() != ParameterAccess.AROUND) {
             throw new HookContractException("proceed() requires ParameterAccess.AROUND");
         }
-        if (proceedState != CallOutcome.State.NOT_CALLED) {
+        if (proceedState != NOT_CALLED) {
             throw new HookContractException("duplicate proceed(): continuation is at most once per invocation");
         }
-        if (earlyOutcomeSet) {
+        if (earlyState != NOT_CALLED) {
             throw new HookContractException("proceed() cannot follow an explicit early outcome");
         }
-        proceedState = CallOutcome.State.RUNNING;
+        proceedState = RUNNING;
+        CallOutcome completed;
         try {
             Object value = accessor.proceed(chain, argsForProceed());
-            proceedOutcome = CallOutcome.returned(value);
-            proceedState = CallOutcome.State.RETURNED;
+            completed = CallOutcome.returned(value);
+            completeProceed(completed, RETURNED);
         } catch (Throwable throwable) {
-            proceedOutcome = CallOutcome.threw(throwable);
-            proceedState = CallOutcome.State.THREW;
+            completed = CallOutcome.threw(throwable);
+            completeProceed(completed, THREW);
             rejectFatal(throwable);
         }
-        return proceedOutcome;
+        return completed;
+    }
+
+    private void completeProceed(CallOutcome completed, byte state) {
+        // Downstream code on this thread can reach the still-valid borrow and set an early outcome
+        // while proceed() runs; that outcome wins and must not be overwritten here.
+        if (earlyState == NOT_CALLED) outcome = completed;
+        proceedState = state;
     }
 
     @Override
     public CallOutcome.State proceedState() {
         check();
-        return proceedState;
+        return proceedStateForDispatch();
     }
 
     /**
      * A distinct lease for one callback, sharing only the enclosing frame's invocation state. Before
      * callbacks get exactly this type, which never implements {@link InvocationResult}, so a cast
-     * cannot reach the result slot.
+     * cannot reach the result.
      */
     class BorrowedInvocation implements AroundInvocation, EntrySnapshotInvocation, MutableArgsInvocation {
         private boolean active = true;
+
+        final InvocationFrame frame() {
+            return InvocationFrame.this;
+        }
 
         final void invalidate() {
             active = false;
@@ -411,86 +489,32 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
      * views removes one object per after callback without widening any shape: an after callback
      * already holds the result view, and before, around and frame views never implement
      * {@link InvocationResult}. Both views expire together when the callback returns.
+     *
+     * <p>Static, so that it does not store a second reference to the frame its superclass holds.
      */
-    final class AfterBorrow extends BorrowedInvocation implements InvocationResult {
-        @Override public boolean hasReturned() { checkBorrow(); return resultSlot.hasReturned(); }
-        @Override public boolean hasThrown() { checkBorrow(); return resultSlot.hasThrown(); }
-        @Override public Object getResult() { checkBorrow(); return resultSlot.getResult(); }
-        @Override public Throwable getThrowable() { checkBorrow(); return resultSlot.getThrowable(); }
-        @Override public void setResult(Object value) { checkBorrow(); resultSlot.setResult(value); }
-        @Override public void setThrowable(Throwable throwable) { checkBorrow(); resultSlot.setThrowable(throwable); }
+    static final class AfterBorrow extends BorrowedInvocation implements InvocationResult {
+        AfterBorrow(InvocationFrame frame) {
+            frame.super();
+        }
+
+        @Override public boolean hasReturned() { checkBorrow(); return frame().resultReturned(); }
+        @Override public boolean hasThrown() { checkBorrow(); return frame().resultThrown(); }
+        @Override public Object getResult() { checkBorrow(); return frame().resultValue(); }
+        @Override public Throwable getThrowable() { checkBorrow(); return frame().resultThrowable(); }
+        @Override public void setResult(Object value) { checkBorrow(); frame().replaceResult(value); }
+        @Override public void setThrowable(Throwable throwable) { checkBorrow(); frame().replaceThrowable(throwable); }
     }
 
-    /** After-stage result slot. Initial state is the downstream or early outcome. */
-    final class ResultSlot implements InvocationResult {
-        private CallOutcome.State state = CallOutcome.State.NOT_CALLED;
-        private Object value;
-        private Throwable throwable;
-
-        void initReturned(Object result) {
-            state = CallOutcome.State.RETURNED;
-            value = result;
-            throwable = null;
-        }
-
-        void initThrown(Throwable failure) {
-            state = CallOutcome.State.THREW;
-            value = null;
-            throwable = failure;
-        }
-
-        Object dispatchValue() throws Throwable {
-            if (state == CallOutcome.State.THREW) throw throwable;
-            return state == CallOutcome.State.RETURNED ? value : null;
-        }
-
-        DispatchResult dispatchResult() {
-            return state == CallOutcome.State.THREW
-                    ? DispatchResult.threw(throwable)
-                    : DispatchResult.returned(state == CallOutcome.State.RETURNED ? value : null);
-        }
-
-        void restoreOriginal(Throwable original) {
-            initThrown(original);
-        }
-
-        @Override
-        public boolean hasReturned() {
-            check();
-            return state == CallOutcome.State.RETURNED;
-        }
-
-        @Override
-        public boolean hasThrown() {
-            check();
-            return state == CallOutcome.State.THREW;
-        }
-
-        @Override
-        public Object getResult() {
-            check();
-            return state == CallOutcome.State.RETURNED ? value : null;
-        }
-
-        @Override
-        public Throwable getThrowable() {
-            check();
-            return state == CallOutcome.State.THREW ? throwable : null;
-        }
-
-        @Override
-        public void setResult(Object value) {
-            check();
-            TypeChecks.checkResultValue(plan, value);
-            initReturned(value);
-        }
-
-        @Override
-        public void setThrowable(Throwable throwable) {
-            check();
-            Objects.requireNonNull(throwable, "throwable");
-            rejectFatal(throwable);
-            initThrown(throwable);
-        }
+    /**
+     * Result argument of a sole after callback, whose invocation argument is the frame itself. It is
+     * a distinct object implementing only {@link InvocationResult} and lives as long as the frame.
+     */
+    final class ResultView implements InvocationResult {
+        @Override public boolean hasReturned() { return resultReturned(); }
+        @Override public boolean hasThrown() { return resultThrown(); }
+        @Override public Object getResult() { return resultValue(); }
+        @Override public Throwable getThrowable() { return resultThrowable(); }
+        @Override public void setResult(Object value) { replaceResult(value); }
+        @Override public void setThrowable(Throwable throwable) { replaceThrowable(throwable); }
     }
 }

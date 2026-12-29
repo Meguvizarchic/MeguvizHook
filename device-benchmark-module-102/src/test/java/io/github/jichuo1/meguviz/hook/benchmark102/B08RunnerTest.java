@@ -39,10 +39,12 @@ public class B08RunnerTest {
         int errorOnRead;
         final AtomicInteger clockCalls = new AtomicInteger();
         CloseReport report = report(RegistrationState.CLOSED, 1);
-        B08Runner runner() { return new B08Runner(this, this, this, 40L); }
-        // Success paths expect no timeout; a wide bound keeps them stable when the host is busy
-        // (parallel Gradle workers running CPU-heavy stress suites). Timeout cases keep 40 ms.
-        B08Runner patientRunner() { return new B08Runner(this, this, this, 2000L); }
+        // No timeout is expected here; a wide bound keeps thread startup from being mistaken for one
+        // when the host is busy (parallel Gradle workers running CPU-heavy stress suites).
+        B08Runner runner() { return new B08Runner(this, this, this, 2000L); }
+        // For cases that must time out: still long enough for the earlier stages to be reached, and far
+        // shorter than the 30 s the fake steps stay stuck.
+        B08Runner timeoutRunner() { return new B08Runner(this, this, this, 500L); }
         static CloseReport report(RegistrationState state, int inflight) {
             return new CloseReport(state, true, CloseReport.EntryRestoration.RESTORED,
                     inflight, CloseReport.PhysicalRelease.NOT_CLAIMED, "fake");
@@ -65,7 +67,7 @@ public class B08RunnerTest {
                 try {
                     if (oldFailure != null) throw oldFailure;
                     old.addAndGet(duplicateOriginal ? 2 : 1); entered.countDown();
-                    if (!(stuckWorker ? allowWorker : release).await(2000, TimeUnit.MILLISECONDS)) {
+                    if (!(stuckWorker ? allowWorker : release).await(30, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("test original timeout");
                     }
                     return 42L;
@@ -73,7 +75,7 @@ public class B08RunnerTest {
             }
             try {
                 fresh.incrementAndGet();
-                if (stuckPost && !allowPost.await(2000, TimeUnit.MILLISECONDS)) throw new IllegalStateException("test post timeout");
+                if (stuckPost && !allowPost.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("test post timeout");
                 if (postFailure != null) throw postFailure;
                 return 42L;
             } finally { if (sdk) after.incrementAndGet(); postEnded.countDown(); }
@@ -86,8 +88,8 @@ public class B08RunnerTest {
         @Override public CloseReport closeRegistration() throws Throwable {
             closeCalls.incrementAndGet();
             try {
-                if (closeWaitsRelease && !release.await(2000, TimeUnit.MILLISECONDS)) throw new IllegalStateException("test close timeout");
-                if (stuckClose && !allowClose.await(2000, TimeUnit.MILLISECONDS)) throw new IllegalStateException("test close timeout");
+                if (closeWaitsRelease && !release.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("test close timeout");
+                if (stuckClose && !allowClose.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("test close timeout");
                 closed = true; return report;
             } finally { closeEnded.countDown(); }
         }
@@ -99,15 +101,15 @@ public class B08RunnerTest {
         }
         void unblock() throws InterruptedException {
             release.countDown(); allowClose.countDown(); allowWorker.countDown(); allowPost.countDown();
-            if (closeCalls.get() > 0) assertTrue(closeEnded.await(500, TimeUnit.MILLISECONDS));
-            if (old.get() > 0) assertTrue(workerEnded.await(500, TimeUnit.MILLISECONDS));
-            if (fresh.get() > 0) assertTrue(postEnded.await(500, TimeUnit.MILLISECONDS));
+            if (closeCalls.get() > 0) assertTrue(closeEnded.await(5, TimeUnit.SECONDS));
+            if (old.get() > 0) assertTrue(workerEnded.await(5, TimeUnit.SECONDS));
+            if (fresh.get() > 0) assertTrue(postEnded.await(5, TimeUnit.SECONDS));
         }
     }
 
     @Test public void successHoldsOldCallUntilAfterPostCloseAndKeepsSnapshot() throws Exception {
         for (RegistrationState state : new RegistrationState[]{RegistrationState.CLOSED, RegistrationState.RETIRED_RESIDENT}) {
-            Fixture f = new Fixture(); f.report = Fixture.report(state, 1); B08Runner runner = f.patientRunner();
+            Fixture f = new Fixture(); f.report = Fixture.report(state, 1); B08Runner runner = f.runner();
             assertTrue(runner.configure()); assertFalse(runner.configure()); assertTrue(runner.finish()); assertFalse(runner.finish());
             assertEquals(java.util.Arrays.asList("installed", "old_entered", "close_returned", "post_close", "old_completed", "configured", "cleanup"), f.trace);
             B08Runner.Observation held = f.observed.get(3), done = f.observed.get(4), cleanup = f.observed.get(6);
@@ -127,7 +129,7 @@ public class B08RunnerTest {
     }
 
     @Test public void closeThatWaitsForOriginalIsARecordedTimeoutNotSuccess() throws Exception {
-        Fixture f = new Fixture(); f.closeWaitsRelease = true; B08Runner runner = f.runner();
+        Fixture f = new Fixture(); f.closeWaitsRelease = true; B08Runner runner = f.timeoutRunner();
         try {
             assertFalse(runner.configure()); assertFalse(runner.finish()); assertEquals(1, f.closeCalls.get());
             assertFalse(f.trace.contains("close_returned")); assertEquals(1, f.old.get()); assertEquals(0, f.fresh.get());
@@ -137,7 +139,7 @@ public class B08RunnerTest {
     @Test public void survivingOwnedThreadPreventsSynchronousEnvironmentClose() throws Exception {
         for (String mode : new String[]{"close", "old", "post"}) {
             Fixture f = new Fixture(); f.stuckClose = "close".equals(mode); f.stuckWorker = "old".equals(mode); f.stuckPost = "post".equals(mode);
-            B08Runner runner = f.runner();
+            B08Runner runner = f.timeoutRunner();
             try {
                 assertFalse(runner.configure()); assertFalse(runner.finish()); assertEquals(0, f.environmentCalls.get());
                 assertFalse(f.observed.get(f.observed.size() - 1).cleanupConfirmed);
@@ -208,7 +210,7 @@ public class B08RunnerTest {
     }
 
     @Test public void earlyAliveReturnRestoresControllerInterrupt() throws Exception {
-        Fixture f = new Fixture(); f.stuckClose = true; B08Runner runner = f.runner();
+        Fixture f = new Fixture(); f.stuckClose = true; B08Runner runner = f.timeoutRunner();
         try {
             assertFalse(runner.configure()); Thread.currentThread().interrupt(); assertFalse(runner.finish()); assertTrue(Thread.currentThread().isInterrupted());
         } finally { Thread.interrupted(); f.unblock(); }

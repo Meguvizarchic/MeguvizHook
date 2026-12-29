@@ -11,8 +11,12 @@ package io.github.jichuo1.meguviz.hook.sample.java;
 import io.github.jichuo1.meguviz.hook.api.CloseReport;
 import io.github.jichuo1.meguviz.hook.api.HookRegistration;
 import io.github.jichuo1.meguviz.hook.api.HookSpec;
+import io.github.jichuo1.meguviz.hook.api.MatchPolicy;
 import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt;
+import io.github.jichuo1.meguviz.hook.api.TargetKind;
+import io.github.jichuo1.meguviz.hook.api.TargetSpec;
 import io.github.jichuo1.meguviz.hook.core.HookEnvironment;
+import io.github.jichuo1.meguviz.hook.core.HookInstallException;
 import io.github.jichuo1.meguviz.hook.testing.FakeBackend;
 import io.github.jichuo1.meguviz.hook.testing.Fixtures;
 
@@ -40,6 +44,7 @@ public final class JavaContractsSample {
 
         CloseReport mutableClose = registration.close();
         require(mutableClose.newCallbacksRejected(), "close must reject new callbacks", mutableClose);
+        recoverRequiredPartial(environment, backend);
 
         HookRegistration early = installEarlyReturn(environment, add);
         Object skipped = backend.call(add, null, 5, 6);
@@ -65,10 +70,32 @@ public final class JavaContractsSample {
         HookSpec spec = HookSpec.forMember("sample.java.mutable", "java-sample", add)
                 .beforeMutableArgs(invocation -> invocation.setArgument(0, 10))
                 .build();
-        RegistrationReceipt receipt = environment.install(spec);
+        RegistrationReceipt receipt = environment.installRequired(spec);
         System.out.println("install mutable: " + receipt);
-        require(receipt.isInstalled(), "mutable install failed", receipt);
+        RegistrationReceipt repeated = environment.installRequired(spec);
+        require(repeated.status() == RegistrationReceipt.Status.ALREADY_INSTALLED
+                && repeated.registration() == null, "repeat keeps the previously owned registration", repeated);
         return receipt.registration();
+    }
+
+    private static void recoverRequiredPartial(HookEnvironment environment, FakeBackend backend) {
+        TargetSpec targets = TargetSpec.descriptor(TargetKind.METHOD, Fixtures.class.getName(), "overloaded")
+                .match(MatchPolicy.ALL)
+                .build();
+        HookSpec spec = HookSpec.builder("sample.java.required.partial", "java-sample", targets)
+                .before(invocation -> { })
+                .build();
+        backend.withFailingNextInstall();
+        try {
+            environment.installRequired(spec);
+            throw new AssertionError("required partial installation must surface its receipt");
+        } catch (HookInstallException failure) {
+            RegistrationReceipt receipt = failure.receipt();
+            require(receipt.isPartiallyInstalled(), "expected per-target partial outcome", receipt);
+            HookRegistration partial = receipt.registration();
+            CloseReport cleanup = partial.close();
+            require(cleanup.newCallbacksRejected(), "caller closed the partial registration", cleanup);
+        }
     }
 
     private static HookRegistration installEarlyReturn(HookEnvironment environment, Method add) {

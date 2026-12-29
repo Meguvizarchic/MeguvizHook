@@ -51,7 +51,7 @@ abstract class ApiSurfaceDump : DefaultTask() {
     }
 }
 
-val apiModules = listOf("hook-api", "hook-core", "hook-dsl", "hook-ref-bridge")
+val apiModules = listOf("hook-api", "hook-core", "hook-dsl", "hook-ref-bridge", "hook-testing")
 val aggregateDumpTasks = mutableListOf<String>()
 val aggregateCheckTasks = mutableListOf<String>()
 
@@ -94,6 +94,43 @@ apiModules.forEach { moduleName ->
         }
     }
 
+    aggregateDumpTasks += ":$moduleName:apiDump"
+    aggregateCheckTasks += ":$moduleName:apiCheck"
+}
+
+// Android modules publish an AAR; inspect the actual release classes.jar.
+listOf("backend-libxposed-101", "backend-libxposed-102", "hook-dex-bridge").forEach { moduleName ->
+    val module = project(":$moduleName")
+    val apiClasses = module.tasks.register<Copy>("extractReleaseApiClasses") {
+        dependsOn(":$moduleName:bundleReleaseAar")
+        from(module.layout.buildDirectory.file("outputs/aar/$moduleName-release.aar").map {
+            zipTree(it.asFile)
+        }) { include("classes.jar") }
+        into(module.layout.buildDirectory.dir("reports/api-input"))
+    }
+    val baseline = rootProject.layout.projectDirectory.file("work/hook/api_dump_$moduleName.txt")
+    val current = module.layout.buildDirectory.file("reports/api/api_dump_$moduleName.txt")
+    fun registerDump(name: String, report: Provider<RegularFile>) = module.tasks.register<ApiSurfaceDump>(name) {
+        group = "verification"
+        dependsOn(apiClasses)
+        jarFile.set(module.layout.buildDirectory.file("reports/api-input/classes.jar"))
+        reportFile.set(report)
+    }
+    registerDump("apiDumpForCheck", current)
+    registerDump("apiDump", providers.provider { baseline })
+    module.tasks.register("apiCheck") {
+        group = "verification"
+        dependsOn(":$moduleName:apiDumpForCheck")
+        val expectedFile = baseline.asFile
+        val actualFile = current.get().asFile
+        inputs.file(expectedFile).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.upToDateWhen { false }
+        doLast {
+            if (expectedFile.readText() != actualFile.readText()) {
+                throw GradleException("Public API surface changed for $moduleName; review and run :$moduleName:apiDump.")
+            }
+        }
+    }
     aggregateDumpTasks += ":$moduleName:apiDump"
     aggregateCheckTasks += ":$moduleName:apiCheck"
 }

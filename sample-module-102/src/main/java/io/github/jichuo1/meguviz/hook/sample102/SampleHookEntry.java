@@ -207,7 +207,6 @@ public final class SampleHookEntry extends XposedModule {
     private HookSpec textSpec(Method target) {
         return new HookSpec.Builder(HookId.of("sample.textutils.is-empty"),
                 HookOwner.of("meguvizhook-sample-102"), TargetSpec.ofMember(target))
-                .access(ParameterAccess.READ_ARGS)
                 .beforeArgs(args -> {
                     if (args.argumentCount() != 1) {
                         throw new IllegalStateException("unexpected TextUtils.isEmpty signature");

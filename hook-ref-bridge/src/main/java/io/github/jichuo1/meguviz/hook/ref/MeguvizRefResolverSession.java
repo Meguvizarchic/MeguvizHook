@@ -14,7 +14,6 @@ import io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
 import io.github.jichuo1.meguviz.hook.core.spi.MemberResolver;
 import io.github.jichuo1.meguviz.ref.api.query.Hierarchy;
 import io.github.jichuo1.meguviz.ref.api.evidence.ResolutionReceipt;
-import io.github.jichuo1.meguviz.ref.api.result.ResolutionResult;
 import io.github.jichuo1.meguviz.ref.api.result.ResolutionStatus;
 import io.github.jichuo1.meguviz.ref.scope.CodeScope;
 import java.lang.reflect.Executable;
@@ -48,6 +47,9 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
 
     /** Default behavior is fail-closed; waiter isolation is explicit and capability-gated. */
     public enum WaiterInterruptionPolicy { RETIRE_SESSION, ISOLATE_VERIFIED_WAITER }
+
+    /** CACHED preserves positive query reuse; RAW_IF_AVAILABLE avoids binding growth on Ref 1.2. */
+    public enum ResolutionMode { CACHED, RAW_IF_AVAILABLE }
 
     /** A point-in-time session snapshot, not proof of physical class-loader release. */
     public static final class CloseReport {
@@ -89,15 +91,15 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
                        CodeScope scope, MeguvizRefMemberResolver delegate) {
             super(session, context, loader, scope, delegate);
         }
-        @Override public void checkResult(ResolutionResult result) throws BackendInstallException {
-            // This is the actual scope.resolve result, sampled before any context callback.
+        @Override public void checkResult(ResolutionStatus status, ResolutionReceipt receipt) throws BackendInstallException {
+            // This is the actual resolve/resolveRaw receipt, sampled before any context callback.
             boolean interrupted = Thread.currentThread().isInterrupted();
-            boolean waiter = interrupted && session.waiterEvidence != null && session.waiterEvidence.isWaiter(result);
+            boolean waiter = interrupted && session.waiterEvidence != null && session.waiterEvidence.isWaiter(status, receipt);
             if (!waiter) { check(); return; }
             verifiedWaiterInterrupt = true;
             try {
                 check();
-                BackendInstallException failure = MeguvizRefMemberResolver.incomplete(result);
+                BackendInstallException failure = MeguvizRefMemberResolver.incomplete(status, receipt);
                 verifiedWaiterFailure = failure;
                 throw failure;
             } finally {
@@ -129,9 +131,9 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
                 return null;
             }
         }
-        boolean isWaiter(ResolutionResult result) {
-            if (result.status() != ResolutionStatus.CANCELLED) return false;
-            try { return method.invoke(result.receipt()) == waiter; }
+        boolean isWaiter(ResolutionStatus status, ResolutionReceipt receipt) {
+            if (status != ResolutionStatus.CANCELLED) return false;
+            try { return method.invoke(receipt) == waiter; }
             catch (InvocationTargetException error) {
                 Throwable cause = error.getCause();
                 if (isFatal(cause)) throw (Error) cause;
@@ -168,6 +170,15 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
     public static MeguvizRefResolverSession open(BackendContext context, WaiterInterruptionPolicy policy)
             throws BackendInstallException {
         return create(context, CodeScope::open, new MeguvizRefMemberResolver(), isolate(policy));
+    }
+
+    /**
+     * Explicit resolution strategy. RAW_IF_AVAILABLE avoids retained bindings but does not cache
+     * query results, so repeated hot queries may be slower. Ref 1.0 keeps its cached legacy path.
+     */
+    public static MeguvizRefResolverSession open(BackendContext context, WaiterInterruptionPolicy policy,
+            ResolutionMode mode) throws BackendInstallException {
+        return create(context, CodeScope::open, new MeguvizRefMemberResolver(), isolate(policy), mode);
     }
 
     /** Explicitly enables the chosen reflection hierarchy; inherited hooks affect the declaring class. */
@@ -224,6 +235,14 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
         return create(context, scopes, MeguvizRefMemberResolver.withQueries(scopes, queries), isolate(policy));
     }
 
+    /** Advanced factories with an explicit resolution strategy and interruption policy. */
+    public static MeguvizRefResolverSession withQueries(BackendContext context,
+            MeguvizRefMemberResolver.ScopeFactory scopes, MeguvizRefMemberResolver.QueryFactory queries,
+            WaiterInterruptionPolicy policy, ResolutionMode mode) throws BackendInstallException {
+        Objects.requireNonNull(scopes, "scopes");
+        return create(context, scopes, MeguvizRefMemberResolver.withQueries(scopes, queries), isolate(policy), mode);
+    }
+
     private static boolean isolate(WaiterInterruptionPolicy policy) {
         return Objects.requireNonNull(policy, "policy") == WaiterInterruptionPolicy.ISOLATE_VERIFIED_WAITER;
     }
@@ -246,7 +265,15 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
     private static MeguvizRefResolverSession create(BackendContext context,
             MeguvizRefMemberResolver.ScopeFactory factory, MeguvizRefMemberResolver delegate,
             boolean isolateWaiterCancellation) throws BackendInstallException {
+        return create(context, factory, delegate, isolateWaiterCancellation, ResolutionMode.CACHED);
+    }
+
+    private static MeguvizRefResolverSession create(BackendContext context,
+            MeguvizRefMemberResolver.ScopeFactory factory, MeguvizRefMemberResolver delegate,
+            boolean isolateWaiterCancellation, ResolutionMode mode) throws BackendInstallException {
+        Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(context, "context");
+        delegate = delegate.withRawAccess(mode == ResolutionMode.RAW_IF_AVAILABLE);
         CodeScope opened = null;
         try {
             long epoch = context.codeEpoch();
@@ -368,8 +395,7 @@ public final class MeguvizRefResolverSession implements MemberResolver, AutoClos
         }
         try {
             if (lease.context.classLoader() != lease.loader || lease.context.codeEpoch() != expectedEpoch
-                    || !lease.scope.usesLoader(lease.loader) || lease.scope.codeEpoch() != scopeEpoch
-                    || !scopeIdentity.equals(lease.scope.identity())) {
+                    || !RefRuntimeAccess.isCurrent(lease.scope, lease.loader, scopeIdentity, scopeEpoch)) {
                 retire("loader, epoch or scope identity changed");
                 throw new BackendInstallException("MeguvizRef session identity changed");
             }

@@ -95,6 +95,21 @@ public final class ModuleRemoteTraceWriter102
         }
     }
 
+    /**
+     * Accept a batch frame synchronously, validating every record before opening one stream.
+     * Records are written directly from the borrowed frame. Keep it unchanged until return.
+     * The normal return and failure semantics are the same as {@link #writeBatch(List)}.
+     */
+    public JsonLineTraceTransport.SlicedRecordWriter slicedBatchReceiver(int maxFrameBytes, int maxRecords) {
+        return BatchTraceTransport.slicedBatchReceiver(batch -> {
+            for (int i = 0; i < batch.size(); i++) checkLength(batch.recordLength(i));
+            try (OutputStream stream = Objects.requireNonNull(opener.openForAppend(name), "append stream")) {
+                batch.writeRecords(stream::write);
+                stream.flush();
+            }
+        }, maxFrameBytes, maxRecords);
+    }
+
     private void checkRecord(byte[] record) {
         Objects.requireNonNull(record, "record");
         checkLength(record.length);

@@ -14,6 +14,7 @@ import android.os.Parcel;
 import android.os.RemoteException;
 import io.github.jichuo1.meguviz.hook.core.JsonLineTraceTransport;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Optional record uplink over an already connected Binder. No component, manifest entry, service
@@ -36,7 +37,7 @@ import java.util.Objects;
  * Protocol v2 sends a fixed SHA-256 fingerprint of the channel name's UTF-16 big-endian code units,
  * then the declared record length and Parcel byte array. The fingerprint checks only channel
  * agreement, never authorization. Both encoded length and exact four-byte-padded remainder are
- * checked before allocating the record; this layout is not yet verified on an Android runtime.
+ * checked before obtaining storage for the received record.
  */
 public final class BinderTrace102 {
     private static final String DESCRIPTOR = "io.github.jichuo1.meguviz.hook.trace.record.v2";
@@ -130,6 +131,62 @@ public final class BinderTrace102 {
         TraceRecordPolicy102 policy = new TraceRecordPolicy102(name, maxRecordBytes);
         Objects.requireNonNull(authorizer, "authorizer");
         Objects.requireNonNull(writer, "writer");
+        return createReceiver(policy, authorizer, writer, null, 0, 0);
+    }
+
+    /**
+     * Creates an endpoint with one reusable exact-size frame slot. The writer reads the slice
+     * synchronously, treats it as read-only, and copies, before returning, any bytes it needs later.
+     * Each simultaneous or nested call has an independent frame until its writer returns or
+     * throws. An idle endpoint can retain the last frame's bytes in one bounded array.
+     *
+     * <p>The Binder wire, UID policy, acknowledgement and failure contract are the same as
+     * {@link #receiver}. A writer can have side effects before throwing, and the transaction
+     * is never retried by this endpoint.</p>
+     */
+    public static IBinder slicedReceiver(String name, int maxRecordBytes, UidAuthorizer authorizer,
+                                         JsonLineTraceTransport.SlicedRecordWriter writer) {
+        TraceRecordPolicy102 policy = new TraceRecordPolicy102(name, maxRecordBytes);
+        Objects.requireNonNull(authorizer, "authorizer");
+        Objects.requireNonNull(writer, "writer");
+        return createReceiver(policy, authorizer, null, writer, 0, 0);
+    }
+
+    /**
+     * Reuses storage for one or two distinct, positive frame lengths within maxRecordBytes.
+     * A configured length has a dedicated slot, populated on its first completed borrow.
+     * Other lengths use temporary arrays. Each configured slot can retain one idle frame.
+     *
+     * <p>As with {@link #slicedReceiver}, the writer reads the slice synchronously, treats it
+     * as read-only, and copies any bytes it needs later before returning. A transaction keeps
+     * its own borrowed array through a normal or exceptional writer exit.</p>
+     */
+    public static IBinder slicedReceiverForFrameSizes(String name, int maxRecordBytes, UidAuthorizer authorizer,
+                                                       JsonLineTraceTransport.SlicedRecordWriter writer,
+                                                       int... reusableFrameBytes) {
+        TraceRecordPolicy102 policy = new TraceRecordPolicy102(name, maxRecordBytes);
+        Objects.requireNonNull(authorizer, "authorizer");
+        Objects.requireNonNull(writer, "writer");
+        Objects.requireNonNull(reusableFrameBytes, "reusableFrameBytes");
+        int count = reusableFrameBytes.length;
+        if (count < 1 || count > 2) throw new IllegalArgumentException("configure one or two reusable frame lengths");
+        int first = reusableFrameBytes[0];
+        policy.checkLength(first);
+        int second = 0;
+        if (count == 2) {
+            second = reusableFrameBytes[1];
+            policy.checkLength(second);
+            if (first == second) throw new IllegalArgumentException("reusable frame lengths must be distinct");
+        }
+        return createReceiver(policy, authorizer, null, writer, first, second);
+    }
+
+    private static IBinder createReceiver(TraceRecordPolicy102 policy, UidAuthorizer authorizer,
+                                          JsonLineTraceTransport.RecordWriter owned,
+                                          JsonLineTraceTransport.SlicedRecordWriter sliced,
+                                          int firstFrameBytes, int secondFrameBytes) {
+        AtomicReference<byte[]> spare = sliced == null ? null : new AtomicReference<>();
+        AtomicReference<byte[]> secondSpare = secondFrameBytes == 0 ? null : new AtomicReference<>();
         return new Binder() {
             @Override
             @SuppressWarnings("removal")
@@ -160,21 +217,35 @@ public final class BinderTrace102 {
                 int encoded = data.readInt();
                 policy.checkEncodedArray(length, encoded, data.dataAvail());
                 data.setDataPosition(encodedPosition);
-                byte[] record = new byte[length];
-                data.readByteArray(record);
-                if (data.dataAvail() != 0) throw new IllegalArgumentException("trailing trace payload");
-                try {
-                    writer.writeRecord(record);
-                } catch (Throwable failure) {
-                    if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
-                    if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
-                    RemoteException remote = new RemoteException("trace writer failed; side effects unknown");
-                    remote.initCause(failure);
-                    throw remote;
+                AtomicReference<byte[]> slot;
+                if (firstFrameBytes == 0 || length == firstFrameBytes) {
+                    slot = spare;
+                } else {
+                    slot = length == secondFrameBytes ? secondSpare : null;
                 }
-                reply.writeNoException();
-                reply.writeInt(1);
-                return true;
+                byte[] available = slot == null ? null : slot.getAndSet(null);
+                byte[] record = available != null && available.length == length ? available : new byte[length];
+                boolean decoded = false;
+                try {
+                    data.readByteArray(record);
+                    decoded = true;
+                    if (data.dataAvail() != 0) throw new IllegalArgumentException("trailing trace payload");
+                    try {
+                        if (sliced == null) owned.writeRecord(record);
+                        else sliced.writeRecord(record, 0, length);
+                    } catch (Throwable failure) {
+                        if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
+                        if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
+                        RemoteException remote = new RemoteException("trace writer failed; side effects unknown");
+                        remote.initCause(failure);
+                        throw remote;
+                    }
+                    reply.writeNoException();
+                    reply.writeInt(1);
+                    return true;
+                } finally {
+                    if (slot != null && decoded) slot.compareAndSet(null, record);
+                }
             }
         };
     }

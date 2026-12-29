@@ -42,6 +42,7 @@ import org.junit.Test;
 import java.lang.reflect.Executable;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -152,6 +153,31 @@ public class ReplacementContractTest {
         assertEquals(0, backend.replaceCount());
         assertEquals(RegistrationState.INSTALLED, old.state());
         assertEquals(99, backend.call(ADD, null, 1, 2));
+    }
+
+    @Test
+    public void contractBreakingResolverFailsReplacementAndKeepsOldRegistration() throws Throwable {
+        AtomicReference<List<Executable>> results = new AtomicReference<List<Executable>>();
+        FakeBackend target = FakeBackend.create();
+        HookEnvironment env = HookEnvironment.create(target, (descriptor, loader) -> results.get());
+        TargetSpec descriptor = TargetSpec.descriptor(TargetKind.METHOD, Fixtures.class.getName(), "add")
+                .parameters("int", "int").build();
+        HookSpec next = new HookSpec.Builder(HookId.of("replace.broken"), HookOwner.of("conformance"), descriptor)
+                .before(invocation -> invocation.setEarlyResult(100)).build();
+        try {
+            HookRegistration old = TestSupport.installOrFail(env, earlySpec("replace.broken", 99));
+            assertEquals(RegistrationReceipt.Status.FAILED, env.replace(next).status());
+            results.set(Arrays.asList(ADD, null));
+            assertEquals(RegistrationReceipt.Status.FAILED, env.replace(next).status());
+            assertEquals(0, target.replaceCount());
+            assertEquals(RegistrationState.INSTALLED, old.state());
+            assertEquals(99, target.call(ADD, null, 1, 2));
+            results.set(Collections.singletonList(ADD));
+            assertTrue(env.replace(next).isInstalled());
+            assertEquals(100, target.call(ADD, null, 1, 2));
+        } finally {
+            env.close();
+        }
     }
 
     @Test

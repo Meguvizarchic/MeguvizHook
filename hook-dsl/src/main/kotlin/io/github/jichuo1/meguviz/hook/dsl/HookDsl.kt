@@ -244,6 +244,14 @@ public class HookOwnerScope internal constructor(
     public fun install(id: String, target: Executable, configure: HookSpecDsl.() -> Unit): RegistrationReceipt =
         install(id, member(target), configure)
 
+    /** Enforce satisfaction with [HookEnvironment.installRequired] and keep the original receipt. */
+    public fun installRequired(id: String, target: TargetSpec, configure: HookSpecDsl.() -> Unit): RegistrationReceipt =
+        environment.installRequired(spec(id, target, configure))
+
+    /** Require installation of an already resolved method or constructor. */
+    public fun installRequired(id: String, target: Executable, configure: HookSpecDsl.() -> Unit): RegistrationReceipt =
+        installRequired(id, member(target), configure)
+
     /**
      * Build several specs with this owner, then install them in order with
      * [HookEnvironment.installAll]: one receipt per spec, same checks as [install], and the default
@@ -259,11 +267,22 @@ public class HookOwnerScope internal constructor(
      *
      * If one installation throws, the exception propagates, the remaining specs are not attempted
      * and no receipts are returned, while registrations installed before it stay owned by the
-     * environment and close with it. To receive every receipt as it is produced, build the specs
-     * with [spec] and call `environment.installAll(specs) { receipt -> ... }`.
+     * environment and close with it. Use the overload with `onReceipt` to receive each completed
+     * attempt before the next one starts.
      */
     public fun installAll(configure: HookBatchDsl.() -> Unit): List<RegistrationReceipt> =
         environment.installAll(HookBatchDsl(this).apply(configure).seal())
+
+    /**
+     * Build every spec first, then deliver each receipt as its installation returns. The callback
+     * runs synchronously under the environment monitor. Collect receipts here and process them
+     * after the call, so processing does not hold the monitor. If installation or delivery throws,
+     * the exception propagates and completed registrations remain owned by the environment.
+     */
+    public fun installAll(onReceipt: (RegistrationReceipt) -> Unit, configure: HookBatchDsl.() -> Unit) {
+        val specs = HookBatchDsl(this).apply(configure).seal()
+        environment.installAll(specs) { receipt -> onReceipt(receipt) }
+    }
 
     /** Explicit single-target replacement; no automatic retry or lifecycle ownership is added. */
     public fun replace(id: String, target: TargetSpec, configure: HookSpecDsl.() -> Unit): RegistrationReceipt =

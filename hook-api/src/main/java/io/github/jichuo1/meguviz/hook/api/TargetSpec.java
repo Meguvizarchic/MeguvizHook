@@ -144,8 +144,16 @@ public abstract class TargetSpec {
                 }
             }
 
+            /**
+             * Exact parameter type names, or a {@code null} array for any overload. A {@code null}
+             * element is rejected: it would silently match every type at that position.
+             */
             public Builder parameters(String... typeNames) {
-                this.parameterTypeNames = typeNames == null ? null : Arrays.asList(typeNames.clone());
+                List<String> names = typeNames == null ? null : Arrays.asList(typeNames.clone());
+                if (names != null) {
+                    for (String name : names) Objects.requireNonNull(name, "parameter type name");
+                }
+                this.parameterTypeNames = names;
                 return this;
             }
 

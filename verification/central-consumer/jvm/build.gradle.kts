@@ -40,7 +40,7 @@ tasks.register("verifyResolvedDependencies") {
         check(modules.none { it.group == "io.github.libxposed" }) { "framework leaked into JVM runtime" }
         val refs = modules.filter { it.group == "io.github.jichuo1.meguviz" }
             .associate { it.module to it.version }
-        check(refs == mapOf("meguviz-ref-core" to "1.0.0")) { "unexpected Ref dependency graph: $refs" }
+        check(refs == mapOf("meguviz-ref-core" to "1.2.0")) { "unexpected Ref dependency graph: $refs" }
         println("JVM_DEPENDENCIES_OK modules=${ours.keys.sorted()}")
     }
 }

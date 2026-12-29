@@ -40,6 +40,14 @@ public final class HookSpecFactoryTest {
         assertTrue(old.hasSameSemantics(concise));
     }
 
+    @Test public void nullParameterElementIsRejectedWhileNullArrayStillMeansAnyOverload() {
+        TargetSpec.DescriptorTarget.Builder builder = TargetSpec.descriptor(TargetKind.METHOD, "example.Target", "work");
+        assertThrows(NullPointerException.class, () -> builder.parameters((String) null));
+        assertThrows(NullPointerException.class, () -> builder.parameters("int", null));
+        assertNull(builder.parameters((String[]) null).build().parameterTypeNames());
+        assertTrue(builder.parameters().build().parameterTypeNames().isEmpty());
+    }
+
     @Test public void memberFactorySupportsMethodsAndConstructorsWithoutChangingExecution() throws Throwable {
         Constructor<StringBuilder> constructor = StringBuilder.class.getConstructor();
         HookSpec constructorSpec = HookSpec.forMember("factory.constructor", "owner", constructor)

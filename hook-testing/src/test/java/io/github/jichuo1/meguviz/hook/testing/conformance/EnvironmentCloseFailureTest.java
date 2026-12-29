@@ -124,6 +124,29 @@ public class EnvironmentCloseFailureTest {
         }
     }
 
+    @Test
+    public void fatalCloseStillReleasesRegistrationsAlreadyRestored() {
+        for (boolean underMonitor : new boolean[]{false, true}) {
+            SimulatedVmError fatal = new SimulatedVmError();
+            ControlledBackend backend = new ControlledBackend(fatal, false);
+            HookEnvironment environment = HookEnvironment.create(backend);
+            HookRegistration restored = TestSupport.installOrFail(environment,
+                    TestSupport.spec("environment.fatal.restored", NO_ARGS).before(invocation -> { }).build());
+            TestSupport.installOrFail(environment,
+                    TestSupport.spec("environment.fatal.later", ADD).before(invocation -> { }).build());
+            assertSame(fatal, TestSupport.capture(() -> {
+                if (underMonitor) {
+                    synchronized (environment) { environment.close(); }
+                } else {
+                    environment.close();
+                }
+            }));
+            assertEquals(RegistrationState.CLOSED, restored.state());
+            assertEquals("only the uncertain entry stays owned, underMonitor=" + underMonitor,
+                    1, environment.activeRegistrationCount());
+        }
+    }
+
     private static final class ControlledBackend implements HookBackend {
         final FakeBackend delegate = FakeBackend.create();
         final Throwable firstFailure;

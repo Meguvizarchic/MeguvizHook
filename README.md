@@ -30,7 +30,7 @@ dependencies {
 
 ## 按需选择模块
 
-Maven Central 已发布 groupId `io.github.jichuo1.meguviz.hook` 下共 8 个 `1.2.0` 制品（仓库 `main` 源码树包含除 `hook-dex-bridge` 外的 7 个模块，`hook-dex-bridge` 与部分 `1.2.0` 新增接口位于 `1.2.0` 发布分支，消费方推荐直接从 Maven Central 引入 `1.2.0`）：
+Maven Central 已发布 groupId `io.github.jichuo1.meguviz.hook` 下共 8 个 `1.2.0` 制品，仓库源码包含全部 8 个模块，消费方推荐直接从 Maven Central 引入：
 
 | 制品 | 用途 |
 | --- | --- |

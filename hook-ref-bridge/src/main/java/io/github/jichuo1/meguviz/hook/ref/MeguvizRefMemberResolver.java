@@ -11,10 +11,12 @@ package io.github.jichuo1.meguviz.hook.ref;
 import io.github.jichuo1.meguviz.hook.api.TargetKind;
 import io.github.jichuo1.meguviz.hook.api.TargetSpec;
 import io.github.jichuo1.meguviz.hook.core.spi.BackendInstallException;
-import io.github.jichuo1.meguviz.hook.core.spi.MemberResolver;
+import io.github.jichuo1.meguviz.hook.core.spi.BatchMemberResolver;
 import io.github.jichuo1.meguviz.ref.api.descriptor.MemberDescriptor;
 import io.github.jichuo1.meguviz.ref.api.descriptor.MemberKind;
 import io.github.jichuo1.meguviz.ref.api.descriptor.TypeDescriptor;
+import io.github.jichuo1.meguviz.ref.api.evidence.ResolutionReceipt;
+import io.github.jichuo1.meguviz.ref.api.query.AccessPolicy;
 import io.github.jichuo1.meguviz.ref.api.query.Hierarchy;
 import io.github.jichuo1.meguviz.ref.api.query.QuerySpec;
 import io.github.jichuo1.meguviz.ref.api.query.Selection;
@@ -34,9 +36,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Optional MeguvizRef 1.0 resolver for {@link io.github.jichuo1.meguviz.hook.core.HookEnvironment}.
- * It runs at installation time and is not on the hook callback path. Each resolution opens and
- * closes a fresh scope so its cache cannot survive an SDK code epoch or retain a previous loader.
+ * Optional MeguvizRef resolver for {@link io.github.jichuo1.meguviz.hook.core.HookEnvironment}.
+ * It runs at installation time and is not on the hook callback path. Standalone resolution opens
+ * a fresh scope. Default descriptor queries on Ref 1.2 share one scope within installAll; the core
+ * closes that batch when its loader/epoch changes or the call ends. Ref 1.0 and custom factories
+ * retain the per-resolution scope contract. No scope survives an SDK installAll batch.
  * Raw members deliberately escape the scope into the SDK registration; closing either object
  * cannot revoke a raw reflective object held by a caller.
  *
@@ -48,7 +52,7 @@ import java.util.Objects;
  * A provider's completeness remains subject to MeguvizRef's visible-universe contract, not a
  * guarantee of global DEX coverage. The SDK still applies its own FIRST/UNIQUE/ALL match policy.
  */
-public final class MeguvizRefMemberResolver implements MemberResolver {
+public final class MeguvizRefMemberResolver implements BatchMemberResolver {
     /** Creates a new scope owned and closed by the bridge for every call. */
     @FunctionalInterface
     public interface ScopeFactory {
@@ -66,6 +70,8 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
     private final ScopeFactory scopes;
     private final QueryFactory queries;
     private final boolean exactDescriptor;
+    private final boolean batchEligible;
+    private final boolean rawEnabled;
 
     /** Default declared-only descriptor matching. */
     public MeguvizRefMemberResolver() {
@@ -73,14 +79,20 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
     }
 
     private MeguvizRefMemberResolver(Hierarchy hierarchy) {
-        this(CodeScope::open, hierarchy);
+        this(CodeScope::open, hierarchy, true);
     }
 
     private MeguvizRefMemberResolver(ScopeFactory scopes, Hierarchy hierarchy) {
+        this(scopes, hierarchy, false);
+    }
+
+    private MeguvizRefMemberResolver(ScopeFactory scopes, Hierarchy hierarchy, boolean batchEligible) {
         Objects.requireNonNull(hierarchy, "hierarchy");
         this.scopes = Objects.requireNonNull(scopes, "scopes");
         this.queries = (target, owner) -> defaultQuery(target, owner, hierarchy);
         this.exactDescriptor = true;
+        this.batchEligible = batchEligible;
+        this.rawEnabled = true;
     }
 
     /**
@@ -122,6 +134,18 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
         this.scopes = Objects.requireNonNull(scopes, "scopes");
         this.queries = Objects.requireNonNull(queries, "queries");
         this.exactDescriptor = false;
+        this.batchEligible = false;
+        this.rawEnabled = true;
+    }
+
+    private MeguvizRefMemberResolver(MeguvizRefMemberResolver source, boolean rawEnabled) {
+        this.scopes = source.scopes; this.queries = source.queries;
+        this.exactDescriptor = source.exactDescriptor; this.batchEligible = source.batchEligible;
+        this.rawEnabled = rawEnabled;
+    }
+
+    MeguvizRefMemberResolver withRawAccess(boolean enabled) {
+        return new MeguvizRefMemberResolver(this, enabled);
     }
 
     @Override
@@ -130,9 +154,62 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
         return resolveInternal(target, loader, null, null);
     }
 
+    /**
+     * Default descriptor queries share one scope for an installAll batch on Ref 1.2. Custom
+     * factories keep their per-resolution ownership contract, and Ref 1.0 uses the legacy path.
+     */
+    @Override public Batch openBatch(ClassLoader loader) {
+        if (!batchEligible || !RefRuntimeAccess.rawAvailable()) return null;
+        CodeScope scope = null;
+        try {
+            scope = Objects.requireNonNull(scopes.open(loader), "scope");
+            return new ScopeBatch(loader, scope);
+        } catch (Throwable failure) {
+            if (scope != null) closeOwnedScope(scope, failure);
+            if (failure instanceof RuntimeException || failure instanceof LinkageError) {
+                // BatchMemberResolver declares this exception; the published override does not, and
+                // adding it here would break Java callers of this class.
+                throw rethrow(new BackendInstallException("MeguvizRef batch scope could not be opened", failure));
+            }
+            throw rethrow(failure);
+        }
+    }
+
+    private final class ScopeBatch implements Batch {
+        private ClassLoader loader;
+        private CodeScope scope;
+        private String identity;
+        private final long epoch;
+        private boolean closed;
+        ScopeBatch(ClassLoader loader, CodeScope scope) {
+            this.loader = loader;
+            this.scope = scope;
+            this.identity = scope.identity();
+            this.epoch = scope.codeEpoch();
+        }
+        @Override public List<Executable> resolve(TargetSpec.DescriptorTarget target) throws BackendInstallException {
+            if (closed) throw new BackendInstallException("MeguvizRef batch is closed");
+            Checkpoint checkpoint = () -> {
+                if (closed || !RefRuntimeAccess.isCurrent(scope, loader, identity, epoch)) {
+                    throw new BackendInstallException("MeguvizRef batch scope changed or closed");
+                }
+            };
+            List<Executable> result = resolveInScope(target, loader, scope, checkpoint);
+            checkpoint.check();
+            return result;
+        }
+        @Override public void close() {
+            if (closed) return;
+            closed = true;
+            CodeScope retired = scope;
+            scope = null; loader = null; identity = null;
+            if (retired != null) retired.close();
+        }
+    }
+
     @FunctionalInterface interface Checkpoint {
         void check() throws BackendInstallException;
-        default void checkResult(ResolutionResult result) throws BackendInstallException { check(); }
+        default void checkResult(ResolutionStatus status, ResolutionReceipt receipt) throws BackendInstallException { check(); }
     }
 
     /** Internal entry for a caller-owned, generation-pinned session. */
@@ -227,8 +304,13 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
             TargetSpec.DescriptorTarget target, QuerySpec query, MemberKind expected, Checkpoint checkpoint)
             throws BackendInstallException, IllegalAccessException {
         if (!scope.usesLoader(loader)) throw new BackendInstallException("MeguvizRef scope loader mismatch or closed");
+        // resolveRaw prepares every returned member. Preserve the established pre-export
+        // descriptor filter under TRY_SUPPRESS, where unrelated overloads must not fail access.
+        if (rawEnabled && RefRuntimeAccess.rawAvailable() && scope.accessPolicy() == AccessPolicy.PRESERVE_JAVA_ACCESS) {
+            return collectRaw(scope, owner, target, query, expected, checkpoint);
+        }
         ResolutionResult result = scope.resolve(query);
-        if (checkpoint != null) checkpoint.checkResult(result);
+        if (checkpoint != null) checkpoint.checkResult(result.status(), result.receipt());
         ResolutionStatus status = result.status();
         if (status == ResolutionStatus.NOT_FOUND_IN_VISIBLE_UNIVERSE && result.receipt().coverage().complete()) {
             return Collections.emptyList();
@@ -249,6 +331,27 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
         for (ResolvedMember token : result.members()) {
             if (!mayMatch(token, target)) continue;
             Executable executable = checkedExecutable(scope, owner, target, expected, token);
+            if (executable != null) unique.add(executable);
+        }
+        return sortedBySignature(new ArrayList<Executable>(unique));
+    }
+
+    private List<Executable> collectRaw(CodeScope scope, Class<?> owner, TargetSpec.DescriptorTarget target,
+            QuerySpec query, MemberKind expected, Checkpoint checkpoint)
+            throws BackendInstallException, IllegalAccessException {
+        Object result = RefRuntimeAccess.resolveRaw(scope, query);
+        ResolutionStatus status = RefRuntimeAccess.status(result);
+        ResolutionReceipt receipt = RefRuntimeAccess.receipt(result);
+        if (checkpoint != null) checkpoint.checkResult(status, receipt);
+        if (status == ResolutionStatus.NOT_FOUND_IN_VISIBLE_UNIVERSE && receipt.coverage().complete()) {
+            return Collections.emptyList();
+        }
+        if (status != ResolutionStatus.ALL_MATCHES || !receipt.coverage().complete()) throw incomplete(status, receipt);
+        List<Member> members = RefRuntimeAccess.members(result);
+        if (members.size() > MAX_RESULTS) throw new BackendInstallException("MeguvizRef result limit exceeded");
+        LinkedHashSet<Executable> unique = new LinkedHashSet<Executable>();
+        for (Member member : members) {
+            Executable executable = checkedExecutable(owner, target, expected, member);
             if (executable != null) unique.add(executable);
         }
         return sortedBySignature(new ArrayList<Executable>(unique));
@@ -295,14 +398,22 @@ public final class MeguvizRefMemberResolver implements MemberResolver {
     }
 
     static MeguvizRefResolutionException incomplete(ResolutionResult result) {
+        return incomplete(result.status(), result.receipt());
+    }
+
+    static MeguvizRefResolutionException incomplete(ResolutionStatus status, ResolutionReceipt receipt) {
         return new MeguvizRefResolutionException("MeguvizRef resolution incomplete: "
-                + result.status() + ": " + result.receipt().reason(), result.receipt());
+                + status + ": " + receipt.reason(), receipt);
     }
 
     private Executable checkedExecutable(CodeScope scope, Class<?> owner, TargetSpec.DescriptorTarget target,
                                          MemberKind expected, ResolvedMember token)
             throws IllegalAccessException, BackendInstallException {
-        Member raw = scope.exportRaw(token);
+        return checkedExecutable(owner, target, expected, scope.exportRaw(token));
+    }
+
+    private Executable checkedExecutable(Class<?> owner, TargetSpec.DescriptorTarget target,
+            MemberKind expected, Member raw) throws BackendInstallException {
         if (!(raw instanceof Executable) || (expected == MemberKind.METHOD && !(raw instanceof Method))
                 || (expected == MemberKind.CONSTRUCTOR && !(raw instanceof Constructor<?>))) {
             throw new BackendInstallException("MeguvizRef returned an unexpected member kind");

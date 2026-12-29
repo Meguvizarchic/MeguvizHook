@@ -11,8 +11,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Legacy Xposed repository kept for the future API 101 adapter only; nothing resolves from it in this slice.
-        maven("https://api.xposed.info/")
     }
 }
 
@@ -24,6 +22,8 @@ include(":hook-core")
 include(":hook-dsl")
 include(":hook-testing")
 include(":hook-ref-bridge")
+// Optional: Dex + Ref coordination; hook-core never depends on this Android AAR.
+include(":hook-dex-bridge")
 // JVM microbenchmarks only; not published and not device evidence.
 include(":benchmark-jvm")
 include(":sample-java-contracts")

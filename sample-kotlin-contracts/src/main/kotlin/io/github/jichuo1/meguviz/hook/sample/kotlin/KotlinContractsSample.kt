@@ -8,8 +8,9 @@
 
 package io.github.jichuo1.meguviz.hook.sample.kotlin
 
+import io.github.jichuo1.meguviz.hook.api.RegistrationReceipt
 import io.github.jichuo1.meguviz.hook.core.HookEnvironment
-import io.github.jichuo1.meguviz.hook.dsl.install
+import io.github.jichuo1.meguviz.hook.dsl.forOwner
 import io.github.jichuo1.meguviz.hook.dsl.member
 import io.github.jichuo1.meguviz.hook.dsl.method
 import io.github.jichuo1.meguviz.hook.dsl.replace
@@ -32,20 +33,24 @@ fun main() {
             parameters("int", "int")
             returning("int")
         }
-        val mutable = environment.install("sample.kotlin.mutable", "kotlin-sample", descriptor) {
+        val hooks = environment.forOwner("kotlin-sample")
+        val mutable = hooks.installRequired("sample.kotlin.mutable", descriptor) {
             beforeMutableArgs { invocation -> invocation.setArgument(0, 10) }
         }
         println("install mutable: $mutable")
-        check(mutable.isInstalled) { "mutable install failed: $mutable" }
         check(backend.call(add, null, 1, 2) == 12) { "mutable argument rewrite must reach the original" }
         check(backend.originalCallCount(add) == 1) { "original must run exactly once" }
         check(mutable.registration().close().newCallbacksRejected()) { "close must reject new callbacks" }
 
-        val early = environment.install("sample.kotlin.early", "kotlin-sample", member(add)) {
-            before { invocation -> invocation.setEarlyResult(99) }
+        val receipts = mutableListOf<RegistrationReceipt>()
+        hooks.installAll(onReceipt = { receipts += it }) {
+            hook("sample.kotlin.early", add) { before { invocation -> invocation.setEarlyResult(99) } }
+            hook("sample.kotlin.optional", method(Fixtures::class.java.name, "absent")) { before { } }
         }
+        val (early, optional) = receipts
         println("install early: $early")
         check(early.isInstalled) { "early install failed: $early" }
+        check(optional.status() == RegistrationReceipt.Status.TARGET_MISSING) { "unexpected optional outcome: $optional" }
         check(backend.call(add, null, 5, 6) == 99) { "early return must replace the result" }
         check(backend.originalCallCount(add) == 1) { "early return must not execute the original" }
 

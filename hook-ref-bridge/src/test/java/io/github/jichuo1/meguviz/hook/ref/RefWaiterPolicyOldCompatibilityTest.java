@@ -59,10 +59,14 @@ public final class RefWaiterPolicyOldCompatibilityTest {
     @Test public void missingEvidenceAndDefaultPolicyStayConservative() throws Exception {
         // This test intentionally qualifies the pinned released Ref 1.0, not a development JAR.
         assertThrows(NoSuchMethodException.class, () -> ResolutionReceipt.class.getMethod("interruptionOrigin"));
+        assertThrows(NoSuchMethodException.class, () -> CodeScope.class.getMethod("resolveRaw", QuerySpec.class));
+        assertFalse(RefRuntimeAccess.rawAvailable());
+        assertNull(new MeguvizRefMemberResolver().openBatch(LOADER));
         MeguvizRefResolverSession defaultSession = MeguvizRefResolverSession.open(new Context());
         MeguvizRefResolverSession explicitDefault = MeguvizRefResolverSession.open(new Context(),
                 MeguvizRefResolverSession.WaiterInterruptionPolicy.RETIRE_SESSION);
-        MeguvizRefResolverSession isolated = MeguvizRefResolverSession.open(new Context(), ISOLATE);
+        MeguvizRefResolverSession isolated = MeguvizRefResolverSession.open(new Context(), ISOLATE,
+                MeguvizRefResolverSession.ResolutionMode.RAW_IF_AVAILABLE);
         try {
             assertFalse(defaultSession.isWaiterInterruptionEvidenceAvailable());
             assertFalse(explicitDefault.isWaiterInterruptionEvidenceAvailable());

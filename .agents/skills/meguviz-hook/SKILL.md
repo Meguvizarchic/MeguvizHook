@@ -13,7 +13,7 @@ description: 指导在 Android libxposed（API 101/102）模块中接入与迁�
 
 1. **确认发布口径与源码边界**：
    - **Maven Central `1.2.0`（8 个制品，支持 `meguviz-bom:1.2.0`）**：`hook-api`、`hook-core`、`hook-dsl`、`hook-testing`、`hook-ref-bridge`、`hook-dex-bridge`（含 `DexRefHookBridge.queryAndBindBatch`）、`backend-libxposed-101`、`backend-libxposed-102`（含 `BinderTrace102.slicedReceiver` / `slicedReceiverForFrameSizes`）。
-   - **仓库 `main` 源码树（7 个模块）**：包含除 `hook-dex-bridge` 外的其余 7 个模块；`hook-dex-bridge`、`BinderTrace102.slicedReceiver*`、`BatchTraceTransport.newSession` / `slicedReceiver`、`HookEnvironment.installRequired` 与 `ResolutionMode.RAW_IF_AVAILABLE` 位于 `1.2.0` 发布分支，尚未并回 `main`。
+   - **仓库源码树（8 个模块）**：模块与 Central `1.2.0` 相同；源码可能含尚未发布的后续改动，以 `work/hook/api_dump_*.txt` 基线为准。
 2. **核对工具链与框架版本**：检查 `gradle/libs.versions.toml` 与 `build.gradle.kts`，确认运行框架为 libxposed API `101.0.0` 还是 `102.0.0`，Android 模块编译要求 `compileSdk 37.2`、`minSdk 27`、`buildToolsVersion 37.0.0`、`Java 17`（`hook-api` / `hook-core` / `hook-dsl` / `hook-testing` 为 Java 8 字节码）。
 3. **盘点现有拦截与生命周期**：检索 `XposedInterface.hook`、`XC_MethodHook`、`HookHandle.unhook()`、日志/IPC 上报及 API 102 `onHotReloading` / `onHotReloaded`。
 
@@ -29,7 +29,7 @@ description: 指导在 Android libxposed（API 101/102）模块中接入与迁�
 | API 101 或 102 后端（二选一） | `backend-libxposed-101:1.2.0` 或 `backend-libxposed-102:1.2.0` | **严禁混装两代**；必须配 `compileOnly("io.github.libxposed:api:101.0.0\|102.0.0")` |
 | Kotlin DSL（可选） | `hook-dsl:1.2.0` | 提供 `forOwner`、`hook`、`method` 等写法 |
 | 反射描述符定位桥（可选） | `hook-ref-bridge:1.2.0` | 依赖 `meguviz-ref-core:1.2.0`（Java 17） |
-| DEX 扫描 + Ref 定位桥（可选） | `hook-dex-bridge:1.2.0` | **仅 Central `1.2.0` 可直接依赖**（`main` 源码未合入） |
+| DEX 扫描 + Ref 定位桥（可选） | `hook-dex-bridge:1.2.0` | Android AAR，传递 `dexmeguviz-android:1.2.0` 与 native 库 |
 | JVM 契约单测（可选） | `testImplementation("...:hook-testing:1.2.0")` | 提供 `FakeBackend`，仅验证 SDK 契约 |
 
 ```kotlin
@@ -81,9 +81,9 @@ val receipts = hooks.installAll {
 3. **幂等与强制换代**：重复安装要返回 `ALREADY_INSTALLED`，必须复用同一个回调实例与替换值引用；单目标需要强制重建代次时用 `forceReplace`（或 `replace`）。
 4. **生命周期与关闭规则**：`HookEnvironment.close()` 与 `HookRegistration.close()` 幂等且不等待宿主回调返回；在锁外回调需避免等待环境锁时先调 `environment.requestClose()`，再由后台协调线程执行 `close()`。若安装或替换期间抛出非声明异常或返回空句柄，该 ID 会在当前环境被隔离，严禁盲目重装或卸载未知旧句柄。
 5. **模块路由与后台异常投递**：多包入口按 `(包名, ClassLoader 对象身份)` 使用 `ModuleEntryRouter` 结合 `ModuleLifecycle` 管理租约与停机清理；`CallbackExceptionTracker` 配合 `TraceBatchPoller`、`BatchTraceTransport` 或 `BinderTrace102` 必须在调用方后台线程运行，严禁放在 Hook 回调或 UI 线程。
-6. **必须满足的 Hook 核对**：消费 Maven Central `1.2.0` 时可用 `environment.installRequired(spec)`（DSL 为 `hooks.installRequired`），未满足时抛出携带原回执的 `HookInstallException`；基于 `main` 源码构建时直接检查 `receipt.isSatisfied()`。
+6. **必须满足的 Hook 核对**：使用 `environment.installRequired(spec)`（DSL 为 `hooks.installRequired`），未满足时抛出携带原回执的 `HookInstallException`；不希望抛异常时直接检查 `receipt.isSatisfied()`。
 
-> **按需深入阅读**：完整 8 制品坐标、`1.2.0` vs `main` API 差异与核心签名清单见 [API 与模块速查](references/api-and-modules.md)；经典回调迁移对照、API 102 热重载、`FakeBackend` 测试与排障见 [迁移对照与排障](references/migration-patterns.md)。
+> **按需深入阅读**：完整 8 制品坐标、`1.2.0` 新增 API 与核心签名清单见 [API 与模块速查](references/api-and-modules.md)；经典回调迁移对照、API 102 热重载、`FakeBackend` 测试与排障见 [迁移对照与排障](references/migration-patterns.md)。
 
 ## 第 4 阶段：验证与交付清单
 

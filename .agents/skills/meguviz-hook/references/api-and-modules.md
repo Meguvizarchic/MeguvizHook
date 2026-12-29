@@ -1,10 +1,10 @@
 # MeguvizHook API 与模块速查
 
-本文整理 MeguvizHook 的制品坐标、Maven Central `1.2.0` 与仓库 `main` 源码树的真实边界、回调形状性能梯度以及核心 API 签名。
+本文整理 MeguvizHook 的制品坐标、`1.2.0` 新增 API、回调形状性能梯度以及核心 API 签名。
 
-## 1. 制品表与版本口径边界（Central `1.2.0` vs GitHub `main`）
+## 1. 制品表
 
-Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品，统一受 `io.github.jichuo1.meguviz:meguviz-bom:1.2.0` 管理。若直接从 GitHub `main` 源码构建，`main` 当前包含前 7 个模块，其余新增能力位于 `1.2.0` 发布分支：
+Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品，统一受 `io.github.jichuo1.meguviz:meguviz-bom:1.2.0` 管理。仓库源码包含同样的 8 个模块：
 
 | 制品 `artifactId` | 形态与字节码 | `main` 源码包含 | Central `1.2.0` 已发布 | 职责与边界 |
 | --- | --- | --- | --- | --- |
@@ -13,13 +13,13 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 | `hook-dsl` | JAR（Java 8 / Kotlin） | 是 | 是 | Kotlin DSL（`forOwner`、`HookOwnerScope`、`method`、`hook`） |
 | `hook-testing` | JAR（Java 8） | 是 | 是 | JVM `FakeBackend`、Oracle 校验与测试夹具 |
 | `hook-ref-bridge` | JAR（Java 17） | 是 | 是 | 依赖 `meguviz-ref-core:1.2.0`，按描述符定位成员 |
-| `hook-dex-bridge` | AAR（Android `minSdk 27` / Java 17） | **否**（在 `1.2.0` 发布分支） | **是** | 依赖 `dexmeguviz-android:1.2.0` 与 `ref-core:1.2.0`，含 `DexRefHookBridge.queryAndBindBatch` |
+| `hook-dex-bridge` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | 依赖 `dexmeguviz-android:1.2.0` 与 `ref-core:1.2.0`，含 `DexRefHookBridge.queryAndBindBatch` |
 | `backend-libxposed-101` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed101Backend`（配 `compileOnly libxposed:api:101.0.0`） |
 | `backend-libxposed-102` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed102Backend`、`ReloadSession`、`BinderTrace102` |
 
-### `1.2.0` 发布分支相对 `main` 的增量 API 清单
+### `1.2.0` 新增 API 清单
 
-消费 Central `1.2.0` 时可用、但 `main` 源码树尚未合入的符号：
+以下符号自 `1.2.0` 起提供，`1.0.0` 中没有：
 
 - `hook-dex-bridge` 全模块：`DexRefHookBridge.queryAndBindBatch`、`bind`、`bindBatch`、`QueryBatch`、`Batch`、`QueryBindings`、`CandidateBinding`。
 - `backend-libxposed-102`：`BinderTrace102.slicedReceiver(...)`、`BinderTrace102.slicedReceiverForFrameSizes(...)`、`ModuleRemoteTraceWriter102.slicedBatchReceiver(...)`。
@@ -66,7 +66,7 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
   - `RegistrationReceipt adopt(HookSpec, BackendAdoption)`
   - `RegistrationReceipt replace(HookSpec)`、`RegistrationReceipt forceReplace(HookSpec)`
   - `void requestClose()`、`boolean isCloseRequested()`、`void close()`、`int activeRegistrationCount()`
-  - （仅 Central `1.2.0`）：`RegistrationReceipt installRequired(HookSpec)`
+  - （自 `1.2.0`）：`RegistrationReceipt installRequired(HookSpec)`
 - `HookSpec`
   - `static Builder builder(String id, String owner, TargetSpec target)`、`static Builder forMember(String id, String owner, Executable target)`
   - `Builder`：`access(ParameterAccess)`、`before` / `beforeArgs` / `beforeMutableArgs` / `after` / `afterArgs` / `around`、`replaceConstant` / `replaceResultOnSuccess` / `replaceIfStringArgumentEquals`、`errorPolicy(ErrorPolicy)`（`PROPAGATE` / `FRAMEWORK_PROTECTIVE`）、`require(Capability)`、`processes(ProcessFilter)`、`priority(int)`（默认 `50`）
@@ -83,7 +83,7 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 
 - `ModuleEntryRouter(processName, epoch, maxRoutes, lifecycle, filter, factory, handler)`：`onPackageReady(packageName, loader)`、`fromBackend(...)`、`snapshotContexts()`、`detachContexts()`
 - `ModuleLifecycle(maxResources)`：`own(name, AutoCloseable)`、`tryEnter()`（返回 `Lease`）、`requestQuiescence()`、`resumeAdmissions()`、`tryCleanup()`
-- `CallbackExceptionTracker(source, capacity[, CaptureSignal])`：`before` / `after` / `around` 包装器、`deliver`、`deliverBatch`、`tryDeliverBatch`、`peekNext`、`discardNext`、`discardIfNext`
+- `CallbackExceptionTracker(source, capacity[, CaptureSignal])`：`before` / `after` / `around` 包装器（带参数的 `beforeArgs` / `beforeMutableArgs` / `afterArgs` 晚于 `1.2.0`，尚未发布）、`deliver`、`deliverBatch`、`tryDeliverBatch`、`peekNext`、`discardNext`、`discardIfNext`
 - `TraceBatchPoller`：`start(...)`、`startDraining(..., WaitExpiry)`、`requestPoll()`、`state()`、`progress()`、`scheduleObservation()`、`resume()`、`close()`
 - `BatchTraceTransport`：`sender(...)`、`receiver(...)`、`compressedReceiver(...)`、`compressedSessionReceiver(...)`、`compressedSerializedReceiver(...)`（Central `1.2.0` 另含 `newSession`、`slicedReceiver`、`slicedBatchReceiver`）
 - `BinderTrace102`：`sender(IBinder, name, maxRecordBytes)`、`receiver(name, maxRecordBytes, UidAuthorizer, RecordWriter)`（Central `1.2.0` 另含 `slicedReceiver` 与 `slicedReceiverForFrameSizes`）
@@ -92,5 +92,5 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 
 - `MeguvizRefMemberResolver`：默认构造、`withHierarchy(Hierarchy)`、`withScope(ScopeFactory, Hierarchy)`、`withQueries(...)`
 - `MeguvizRefResolverSession`：`open`、`withHierarchy`、`withScope`、`withQueries`、`withQueriesAndWaiterPolicy`、`requestClose()`、`report()`、`close()`
-- `DexRefHookBridge`（仅 Central `1.2.0`）：`queryAndBindBatch(Snapshot | SourceSetSnapshot, byte[][] rules, ClassLoader, int maxCandidates[, long cacheBytes, long maxCacheWork])`、`bind`、`bindBatch`
+- `DexRefHookBridge`（自 `1.2.0`）：`queryAndBindBatch(Snapshot | SourceSetSnapshot, byte[][] rules, ClassLoader, int maxCandidates[, long cacheBytes, long maxCacheWork])`、`bind`、`bindBatch`
 - `FakeBackend`：`create()`、`onTarget`、`call`、`bumpCodeEpoch`、`setProcessName`、`setClassLoader`、`withCapability`、`withFailingNextInstall`、`argumentMaterializationCount`

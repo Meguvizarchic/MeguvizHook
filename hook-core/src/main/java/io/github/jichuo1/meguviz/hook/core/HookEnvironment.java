@@ -109,6 +109,23 @@ public final class HookEnvironment implements AutoCloseable {
     }
 
     /**
+     * Install a required hook and return its original receipt when the request is satisfied.
+     * {@link RegistrationReceipt.Status#ALREADY_INSTALLED} satisfies the request. The caller keeps
+     * the handle from its earlier installation.
+     *
+     * <p>When the receipt reports a partial installation, successful targets remain active.
+     * The exception carries that registration for the caller to keep or explicitly close.
+     * Exceptions from {@link #install(HookSpec)} propagate unchanged.</p>
+     *
+     * @throws HookInstallException when the returned receipt is not satisfied
+     */
+    public RegistrationReceipt installRequired(HookSpec spec) {
+        RegistrationReceipt receipt = install(spec);
+        if (!receipt.isSatisfied()) throw new HookInstallException(receipt);
+        return receipt;
+    }
+
+    /**
      * Install several specs in order, each with exactly the checks, ordering and receipt of
      * {@link #install(HookSpec)}, under one acquisition of the environment monitor. Specs are
      * independent: one failing, conflicting or missing target never skips or rolls back another,
@@ -226,10 +243,13 @@ public final class HookEnvironment implements AutoCloseable {
                     suppressPreservingFatal(primary, cleanup);
                     return;
                 }
-                if (primary != null) {
-                    suppressPreservingFatal(primary, cleanup);
-                } else {
+                if (primary == null) {
                     report(lastId, cleanup, "member batch close failed; the call continues");
+                } else {
+                    suppressPreservingFatal(primary, cleanup);
+                    if (!TypeChecks.isFatal(primary)) {
+                        report(lastId, cleanup, "member batch close failed after the call had already failed");
+                    }
                 }
             }
         }
@@ -481,6 +501,15 @@ public final class HookEnvironment implements AutoCloseable {
         }
     }
 
+    /** A custom resolver that breaks its contract fails this one install, not the whole batch. */
+    private static String invalidCandidates(List<Executable> candidates) {
+        if (candidates == null) return "member resolver returned null";
+        for (Executable candidate : candidates) {
+            if (candidate == null) return "member resolver returned a null member";
+        }
+        return null;
+    }
+
     /** Fatal recheck errors take priority over a checked query error. */
     private Preparation preparationRecheckFailure(Throwable original, Throwable checkFailure) {
         if (TypeChecks.isFatal(checkFailure)) {
@@ -667,6 +696,10 @@ public final class HookEnvironment implements AutoCloseable {
         if (identityChanged(loaderBefore, epochBefore)) {
             return RegistrationReceipt.of(id, RegistrationReceipt.Status.STALE_IDENTITY,
                     backendId, -1L, "loader or code epoch changed during resolution; plan discarded");
+        }
+        String invalidCandidates = invalidCandidates(candidates);
+        if (invalidCandidates != null) {
+            return RegistrationReceipt.of(id, RegistrationReceipt.Status.FAILED, backendId, -1L, invalidCandidates);
         }
         if (candidates.isEmpty()) {
             return RegistrationReceipt.of(id, RegistrationReceipt.Status.TARGET_MISSING,
@@ -1100,6 +1133,11 @@ public final class HookEnvironment implements AutoCloseable {
             return RegistrationReceipt.of(id, RegistrationReceipt.Status.STALE_IDENTITY,
                     backendId, existing.generation(), "loader or code epoch changed during resolution");
         }
+        String invalidCandidates = invalidCandidates(candidates);
+        if (invalidCandidates != null) {
+            return RegistrationReceipt.of(id, RegistrationReceipt.Status.FAILED,
+                    backendId, existing.generation(), invalidCandidates);
+        }
         if (candidates.isEmpty()) {
             return RegistrationReceipt.of(id, RegistrationReceipt.Status.TARGET_MISSING,
                     backendId, existing.generation(), "no target matched " + spec.target());
@@ -1299,7 +1337,12 @@ public final class HookEnvironment implements AutoCloseable {
                 } catch (RuntimeException failure) {
                     failures.add(failure);
                 } catch (Error failure) {
-                    if (TypeChecks.isFatal(failure)) throw TypeChecks.fatal(failure);
+                    if (TypeChecks.isFatal(failure)) {
+                        synchronized (this) {
+                            for (HookId id : restored) registrations.remove(id);
+                        }
+                        throw TypeChecks.fatal(failure);
+                    }
                     failures.add(failure);
                     if (firstError == null) firstError = failure;
                 } finally {
@@ -1380,6 +1423,7 @@ public final class HookEnvironment implements AutoCloseable {
                     failures.add(failure);
                 } catch (Error failure) {
                     if (TypeChecks.isFatal(failure)) {
+                        for (HookId id : restored) registrations.remove(id);
                         throw TypeChecks.fatal(failure);
                     }
                     failures.add(failure);

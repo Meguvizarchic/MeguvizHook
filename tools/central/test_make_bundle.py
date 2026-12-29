@@ -40,10 +40,10 @@ def fixture(root):
         dependencies = "".join("<dependency><groupId>%s</groupId><artifactId>%s</artifactId>"
                                "<version>%s</version><scope>compile</scope></dependency>"
                                % (bundle.GROUP, dep, VERSION) for dep in deps)
-        if artifact == "hook-ref-bridge":
+        for (group, name), version in bundle.EXTERNAL.get(artifact, {}).items():
             dependencies += ("<dependency><groupId>%s</groupId><artifactId>%s</artifactId>"
                              "<version>%s</version><scope>compile</scope></dependency>"
-                             % (bundle.REF_GROUP, bundle.REF_NAME, bundle.REF_VERSION))
+                             % (group, name, version))
         pom = ("<project xmlns='http://maven.apache.org/POM/4.0.0'><modelVersion>4.0.0</modelVersion>"
                "<groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version><packaging>%s</packaging>"
                "<name>name</name><description>description</description><url>https://example.org</url>"
@@ -72,9 +72,9 @@ class BundleTest(unittest.TestCase):
         return self.staging.joinpath(*bundle.GROUP.split("."), artifact, VERSION, artifact + "-" + VERSION + suffix)
 
     def test_preview_layout_checksums_and_no_overwrite(self):
-        self.assertEqual(84, bundle.build(self.staging, self.output, VERSION, "unsigned-preview"))
+        self.assertEqual(96, bundle.build(self.staging, self.output, VERSION, "unsigned-preview"))
         with zipfile.ZipFile(self.output) as archive:
-            self.assertEqual(84, len(archive.namelist()))
+            self.assertEqual(96, len(archive.namelist()))
             for name in archive.namelist():
                 if not name.endswith((".md5", ".sha1")):
                     data = archive.read(name)
@@ -110,11 +110,22 @@ class BundleTest(unittest.TestCase):
                     "<version>%s</version><scope>compile</scope></dependency>"
                     % (bundle.REF_GROUP, bundle.REF_NAME, bundle.REF_VERSION)).encode()
         for modified in (original.replace(external, b""),
-                         original.replace(external, external.replace(b"1.0.0", b"2.0.0")),
+                         original.replace(external, external.replace(bundle.REF_VERSION.encode(), b"2.0.0")),
                          original.replace(external, external.replace(b"compile", b"runtime")),
                          original.replace(external, external + external)):
             with self.assertRaises(bundle.BundleError):
                 bundle.verify_pom(modified, "hook-ref-bridge", VERSION, ("hook-core",))
+
+    def test_dex_bridge_pom_requires_exact_ref_and_dex_dependencies(self):
+        original = self.path("hook-dex-bridge", ".pom").read_bytes()
+        bundle.verify_pom(original, "hook-dex-bridge", VERSION, ("hook-core",))
+        for name, version in ((bundle.REF_NAME, bundle.REF_VERSION), (bundle.DEX_NAME, bundle.DEX_VERSION)):
+            pinned = ("<artifactId>%s</artifactId><version>%s</version>" % (name, version)).encode()
+            self.assertEqual(1, original.count(pinned))
+            for replacement in (pinned.replace(version.encode(), b"9.9.9"),
+                                pinned.replace(name.encode(), b"unexpected")):
+                with self.assertRaises(bundle.BundleError):
+                    bundle.verify_pom(original.replace(pinned, replacement), "hook-dex-bridge", VERSION, ("hook-core",))
 
     def test_bridge_gradle_metadata_requires_ref_in_both_library_variants(self):
         project = {"group": bundle.GROUP, "module": "hook-core", "version": {"requires": VERSION}}
@@ -206,7 +217,7 @@ class BundleTest(unittest.TestCase):
     def test_rejects_kotlin_runtime_in_backend_pom(self):
         pom = self.path("backend-libxposed-102", ".pom")
         raw = pom.read_bytes().replace(b"</dependencies>", b"<dependency><groupId>org.jetbrains.kotlin</groupId>"
-                b"<artifactId>kotlin-stdlib</artifactId><version>2.4.21</version></dependency></dependencies>")
+                b"<artifactId>kotlin-stdlib</artifactId><version>2.5.0</version></dependency></dependencies>")
         pom.write_bytes(raw)
         with self.assertRaises(bundle.BundleError):
             bundle.build(self.staging, self.output, VERSION, "unsigned-preview")
@@ -269,7 +280,7 @@ class BundleTest(unittest.TestCase):
             if path.is_file():
                 subprocess.run(common + ["--armor", "--detach-sign", "--local-user", fingerprint, bundle.tool_path(gpg, path)],
                                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.assertEqual(112, bundle.build(self.staging, self.root / "signed-bundle.zip", VERSION, "signed", keyring, fingerprint))
+        self.assertEqual(128, bundle.build(self.staging, self.root / "signed-bundle.zip", VERSION, "signed", keyring, fingerprint))
         other = self.root / "bad.zip"
         with self.assertRaises(bundle.BundleError):
             bundle.build(self.staging, other, VERSION, "signed", keyring, "0" * 40)

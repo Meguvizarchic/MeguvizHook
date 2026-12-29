@@ -8,6 +8,8 @@
 
 `CallbackExceptionTracker` 是显式回调包装器，只捕获被调用方包装过的 `before` / `after` / `around` 回调中逃逸的非致命异常（`after(..., true)` 可额外记录当前结果槽中的异常，但该异常可能来自提前返回或其他回调，不能自动归因于原方法）。未被包装的回调、其他模块、回调内部自行捕获的异常以及致命 VM 事件（`VirtualMachineError`、`ThreadDeath`）不会入队，致命事件继续直接传播。
 
+带参数的回调用同名包装：`tracker.beforeArgs(...)`、`tracker.beforeMutableArgs(...)`、`tracker.afterArgs(..., observeThrowable)`，结果直接传给 `HookSpec.Builder` 的同名方法，回调内无需强转（晚于 `1.2.0`，尚未发布）。
+
 - **复用包装器以维持幂等**：重新包装会改变回调对象身份，需要幂等重复安装时应保存并复用同一个包装实例。
 - **按条数有界**：队列按记录条数设上限，队满时新记录直接丢弃并递增计数；事件内部保留原 `Throwable` 引用，因此按条数有界不等于按内存字节有界。
 - **显式后台投递**：调用方必须在自己的后台线程调用 `deliver`、`deliverBatch` 或 `tryDeliverBatch`。发送失败时记录仍留在队首，不会自动跳过或重试（若对端已有部分副作用，后续显式重试可能重复）。可使用 `peekNext()` 观察队首，并用 `discardIfNext(event)` / `discardNext()` 丢弃超大或确认作废的记录。
@@ -71,7 +73,7 @@ CallbackExceptionTracker.Transport transport = new JsonLineTraceTransport(uplink
 ```
 
 - **同步阻塞边界**：`BinderTrace102.sender` 执行同步 Binder 事务，严禁放在 Hook 回调或 UI 线程。接收端回调运行在 Binder 线程，只应快速校验并入队，不得直接做文件 I/O。
-- **零拷贝切片通道**：`BinderTrace102.sender` 实现了 `JsonLineTraceTransport.SlicedRecordWriter`，在配合 `JsonLineTraceTransport.send`、`BatchTraceTransport.sender` 或 `BoundedTraceCompression` 时直接向 `Parcel.writeByteArray(buffer, offset, length)` 传递编码缓冲区切片，省去额外数组复制。Central `1.2.0` 另提供 `BinderTrace102.slicedReceiver` / `slicedReceiverForFrameSizes` 与 `ModuleRemoteTraceWriter102.slicedBatchReceiver`，用于在接收端复用帧槽或直接切片流式写入。
+- **零拷贝切片通道**：`BinderTrace102.sender` 实现了 `JsonLineTraceTransport.SlicedRecordWriter`，在配合 `JsonLineTraceTransport.send`、`BatchTraceTransport.sender` 或 `BoundedTraceCompression` 时直接向 `Parcel.writeByteArray(buffer, offset, length)` 传递编码缓冲区切片，省去额外数组复制。接收端复用见[第 5 节](#5-可选的缓冲复用120-起)。
 - **非等待、调度与轮询组合**：可按需搭配[`tryDeliverBatch`](nonblocking-trace-delivery.md)、[`TraceBatchDispatcher`](trace-batch-dispatcher.md) 与[`TraceBatchPoller`](trace-batch-poller.md)（支持 `CaptureSignal` 提前唤醒与 `WaitExpiry.DEADLINE`），以及[显式压缩会话](compression-session.md)。
 
 ## 4. 显式批量与压缩传输
@@ -105,3 +107,40 @@ if (head != null) {
 - `ModuleRemoteTraceWriter102` 同样实现了 `BatchTraceTransport.BatchWriter`：`writeBatch` 会先检查整批长度上限，再仅打开一次输出流按序写出全部记录，中途出错不回滚已追加部分。
 - `compressedReceiver` 与 `BatchTraceTransport.receiver` 均按单次读取帧头与长度的方式校验，防止并发修改输入数组导致校验与交付不一致（仍应避免并发改动传入缓冲）。需要跨批次复用解压与压缩状态时，可使用 `compressedSessionReceiver` 或 `compressedSerializedReceiver`。
 - `BoundedTraceCompression` 对整帧完整试压后决定采用压缩或 RAW 帧（不采样），校验和仅检测意外损坏，不提供加密认证。使用 `codec.rawSafeBatchLimit(wireRecordLimit)` 时，收发双方仍须共同匹配真实的线路单记录上限。
+
+## 5. 可选的缓冲复用（1.2.0 起）
+
+### 接收端切片
+
+接收回调能同步解析完数据时，可用 `BinderTrace102.slicedReceiver` 复用接收数组，发送端与线协议不变：
+
+```java
+var decode = BatchTraceTransport.slicedReceiver(parseNow, 65_536, 128);
+IBinder endpoint = BinderTrace102.slicedReceiver(
+        "trace.batch", 65_536, allowedUid::test, decode);
+```
+
+- 回调只读借用字节，返回或抛出后借用即结束；需要异步消费时，先复制所需区间，或继续使用 `receiver`。
+- 每个端点空闲时最多保留一个数组，旧内容可能留存到下一次覆盖；变长或同时到达的请求仍可能分配新数组。
+- 完整帧长固定且已知时，可用 `slicedReceiverForFrameSizes` 为一到两个精确帧长各保留一个空闲槽，其他长度使用临时数组。可变长 JSONL 的帧长随内容变化，不适合这种配置。
+- `ModuleRemoteTraceWriter102.slicedBatchReceiver` 用于把整批切片直接写入文件。
+
+取舍、测量条件与限制见[切片接收指南](research/receiver-slices-20261111.md)。
+
+### 发送端批帧会话
+
+在同一后台线程重复发送批帧时，可显式创建编码会话：
+
+```java
+try (BatchTraceTransport.Session batch = BatchTraceTransport.newSession(writer)) {
+    int first = tracker.deliverBatch(batch, 32);
+    int next = tracker.deliverBatch(batch, 32);
+}
+```
+
+- 会话只能在创建它的线程使用和关闭，不创建工作线程；并发或重入会在改动缓冲前被拒绝。
+- 默认不含异常消息、栈帧数为 0、单帧上限 65,536 字节、每帧最多 1,024 条；需要其他预算时使用五参数重载 `newSession(writer, includeMessage, maxFrames, maxFrameBytes, maxRecords)`。
+- 普通 writer 仍收到独立的精确长度数组；`SlicedRecordWriter` 只在调用期间借用会话缓冲，需要保留时应自行复制。
+- 确认前缀、异常与副作用语义和 `sender(...)` 相同，不增加重试，也不减少 IPC 次数或传输量。
+
+完整可编译示例见 [Java 联合样例](../verification/joint-snippets/JointQuickStart.java)中的 `deliverTwoBatches`。
