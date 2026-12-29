@@ -42,7 +42,8 @@ public interface ChainAccessor<C> {
     Object[] arguments(C chain);
 
     /**
-     * Runs the downstream continuation; null keeps the incoming arguments. Same contract as
+     * Runs the downstream continuation; null keeps the incoming arguments, also after a call to
+     * {@link #arguments}. Same contract as
      * {@link BackendInvocation#proceed(Object[])}: the throwable propagates unchanged, and the core
      * calls it at most once per invocation.
      */

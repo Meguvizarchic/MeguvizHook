@@ -23,8 +23,9 @@ import java.util.List;
  * <p>{@link #proceed(Object[])} runs the downstream continuation with the supplied arguments and
  * propagates its throwable. A {@code null} argument array means "keep the incoming arguments", so a
  * registration whose callbacks did not touch the slots before downstream never forces argument
- * materialization. Fatal VM errors thrown by the
- * downstream are never converted into an ordinary outcome by the core.
+ * materialization. Null can also follow a call to {@link #arguments()}: when no callback wrote a
+ * slot and none can read one after downstream, the incoming arguments are kept. Fatal VM errors
+ * thrown by the downstream are never converted into an ordinary outcome by the core.
  *
  * <p>A backend may instead bind a stateless {@link ChainAccessor} once per hooker (through
  * {@code CoreChainBridge}), which gives the core the same operations over the framework's own chain

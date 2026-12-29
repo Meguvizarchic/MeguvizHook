@@ -64,7 +64,9 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
 
     // After-stage result, initialized from the downstream or early outcome: the value for RETURNED,
     // the throwable for THREW. Kept apart from outcome so that an after callback which reaches the
-    // early-outcome methods by casting cannot change the result.
+    // early-outcome methods by casting cannot change the result. Until that stage the state is unused
+    // and records a slot write instead, which keeps the frame at its former size.
+    private static final byte SLOTS_WRITTEN = 4;
     private byte resultState;
     private Object result;
 
@@ -139,6 +141,15 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
     /** Runs downstream once with the slots callbacks used, or the incoming ones (see argsForProceed). */
     Object proceedDownstream() throws Throwable {
         return accessor.proceed(chain, args);
+    }
+
+    /**
+     * Same as {@link #proceedDownstream} when no callback can read the slots afterwards. Unwritten
+     * slots still equal the incoming ones, so null keeps those: a framework may do extra work on
+     * every call that supplies an array.
+     */
+    Object proceedDownstreamAsLastReader() throws Throwable {
+        return accessor.proceed(chain, resultState == SLOTS_WRITTEN ? args : null);
     }
 
     private void check() {
@@ -378,6 +389,8 @@ final class InvocationFrame implements AroundInvocation, EntrySnapshotInvocation
         requireMutable();
         TypeChecks.checkArgumentValue(plan, index, value);
         slots()[index] = value;
+        // Only before the after stage: from then on the field holds the result state.
+        if (resultState == NOT_CALLED) resultState = SLOTS_WRITTEN;
     }
 
     @Override

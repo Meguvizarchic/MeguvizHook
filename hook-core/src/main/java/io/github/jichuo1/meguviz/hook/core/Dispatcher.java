@@ -195,7 +195,7 @@ final class Dispatcher {
         }
         if (frame.hasEarlyOutcomeForDispatch()) return frame.earlyOutcome();
         // A downstream throwable, fatal or not, propagates with its identity.
-        return frame.proceedDownstream();
+        return frame.proceedDownstreamAsLastReader();
     }
 
     private static Object runBeforeAfter(BoundPlan plan, InvocationFrame frame, DiagnosticsSink diagnostics)
@@ -229,7 +229,7 @@ final class Dispatcher {
         AfterCallback[] afters = plan.afters();
         if (afters.length == 0) {
             if (frame.hasEarlyOutcomeForDispatch()) return frame.earlyOutcome();
-            return frame.proceedDownstream();
+            return frame.proceedDownstreamAsLastReader();
         }
 
         Throwable originalFailure = null;

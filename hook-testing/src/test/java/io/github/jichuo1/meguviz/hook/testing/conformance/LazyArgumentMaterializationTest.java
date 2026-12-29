@@ -36,8 +36,9 @@ import static org.junit.Assert.*;
 
 /**
  * MUTABLE_ARGS and AROUND obtain the backend array on the first slot access, at most once per frame.
- * Downstream receives that array if it was obtained before downstream, otherwise null ("keep
- * incoming"), and every stage still reads the slots downstream used (ADR-0001 §2). READ_ARGS and
+ * Downstream receives that array if it was obtained before downstream and was written or can still be
+ * read, otherwise null ("keep incoming"), and every stage still reads the slots downstream used
+ * (ADR-0001 §2). READ_ARGS and
  * ENTRY_SNAPSHOT keep materializing at entry.
  */
 public final class LazyArgumentMaterializationTest {
@@ -125,10 +126,74 @@ public final class LazyArgumentMaterializationTest {
         assertEquals(java.util.Collections.singletonList("proceed()"), invocation.events);
     }
 
-    @Test public void readArgsStaysEagerAndPassesItsArray() throws Throwable {
+    @Test public void readArgsStaysEagerAndKeepsIncomingArguments() throws Throwable {
         RecordingInvocation invocation = new RecordingInvocation(3, 4);
         assertEquals(7, dispatch(TestSupport.spec("lazy.read.eager", ADD).access(ParameterAccess.READ_ARGS)
                 .before(i -> assertEquals(2, ((ReadArgsInvocation) i).argumentCount())).build(), invocation));
+        assertEquals(java.util.Arrays.asList("arguments", "proceed()"), invocation.events);
+    }
+
+    @Test public void beforeOnlyPlansPassAnArrayOnlyAfterAWrite() throws Throwable {
+        RecordingInvocation single = new RecordingInvocation(3, 4);
+        assertEquals(7, dispatch(TestSupport.spec("last.single", ADD).access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> assertEquals(3, ((ReadArgsInvocation) i).getArgument(0))).build(), single));
+        assertEquals(java.util.Arrays.asList("arguments", "proceed()"), single.events);
+
+        RecordingInvocation several = new RecordingInvocation(3, 4);
+        assertEquals(7, dispatch(TestSupport.spec("last.several", ADD).access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> assertEquals(3, ((ReadArgsInvocation) i).getArgument(0)))
+                .before(i -> assertEquals(4, ((ReadArgsInvocation) i).getArgument(1))).build(), several));
+        assertEquals(java.util.Arrays.asList("arguments", "proceed()"), several.events);
+
+        RecordingInvocation written = new RecordingInvocation(3, 4);
+        assertEquals(14, dispatch(TestSupport.spec("last.written", ADD).access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> ((MutableArgsInvocation) i).setArgument(0, 10))
+                .before(i -> assertEquals(10, ((ReadArgsInvocation) i).getArgument(0))).build(), written));
+        assertEquals(java.util.Arrays.asList("arguments", "proceed(materialized)"), written.events);
+    }
+
+    @Test public void rejectedWriteAfterAReadKeepsIncomingArguments() throws Throwable {
+        RecordingInvocation invocation = new RecordingInvocation(3, 4);
+        assertEquals(7, dispatch(TestSupport.spec("last.rejected", ADD).access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> {
+                    MutableArgsInvocation args = (MutableArgsInvocation) i;
+                    assertEquals(3, args.getArgument(0));
+                    assertNotNull(TestSupport.capture(() -> args.setArgument(0, "wrong type")));
+                    assertEquals(3, args.getArgument(0));
+                }).build(), invocation));
+        assertEquals(java.util.Arrays.asList("arguments", "proceed()"), invocation.events);
+    }
+
+    @Test public void slotWritesInTheAfterStageNeverChangeTheResult() throws Throwable {
+        for (boolean withBefore : new boolean[]{false, true}) {
+            HookSpec.Builder returned = TestSupport.spec("last.after.returned", ADD).access(ParameterAccess.MUTABLE_ARGS);
+            if (withBefore) returned.before(i -> ((MutableArgsInvocation) i).setArgument(0, 10));
+            int expected = withBefore ? 14 : 7;
+            assertEquals(expected, dispatch(returned.after((i, result) -> {
+                ((MutableArgsInvocation) i).setArgument(1, 20);
+                assertTrue(result.hasReturned());
+                assertEquals(expected, result.getResult());
+            }).build(), new RecordingInvocation(3, 4)));
+
+            IllegalStateException replaced = new IllegalStateException("replaced");
+            HookSpec.Builder thrown = TestSupport.spec("last.after.thrown", ADD).access(ParameterAccess.MUTABLE_ARGS);
+            if (withBefore) thrown.before(i -> ((MutableArgsInvocation) i).setArgument(0, 10));
+            HookSpec throwing = thrown.after((i, result) -> {
+                result.setThrowable(replaced);
+                ((MutableArgsInvocation) i).setArgument(1, 20);
+                assertTrue(result.hasThrown());
+            }).build();
+            assertSame(replaced, TestSupport.capture(() -> dispatch(throwing, new RecordingInvocation(3, 4))));
+        }
+    }
+
+    @Test public void aroundThatReadsBeforeProceedStillPassesTheArray() throws Throwable {
+        RecordingInvocation invocation = new RecordingInvocation(3, 4);
+        assertEquals(7, dispatch(TestSupport.spec("last.around", ADD).around(i -> {
+            assertEquals(3, i.getArgument(0));
+            i.proceed();
+            assertEquals(3, i.getArgument(0));
+        }).build(), invocation));
         assertEquals(java.util.Arrays.asList("arguments", "proceed(materialized)"), invocation.events);
     }
 
@@ -233,7 +298,7 @@ public final class LazyArgumentMaterializationTest {
         assertEquals(java.util.Collections.singletonList("arguments"), invocation.events);
     }
 
-    @Test public void entrySnapshotStaysEagerAndPassesTheLiveArray() throws Throwable {
+    @Test public void entrySnapshotStaysEagerAndKeepsIncomingArguments() throws Throwable {
         RecordingInvocation invocation = new RecordingInvocation(3, 4);
         assertEquals(7, dispatch(TestSupport.spec("lazy.snapshot", ADD).access(ParameterAccess.ENTRY_SNAPSHOT)
                 .before(i -> {
@@ -242,7 +307,7 @@ public final class LazyArgumentMaterializationTest {
                     assertNotSame(copy, snapshot.entrySnapshot());
                     assertArrayEquals(new Object[]{3, 4}, copy);
                 }).build(), invocation));
-        assertEquals(java.util.Arrays.asList("arguments", "proceed(materialized)"), invocation.events);
+        assertEquals(java.util.Arrays.asList("arguments", "proceed()"), invocation.events);
     }
 
     @Test public void afterSeesDownstreamSlotWritesWithOrWithoutEarlierReads() throws Throwable {

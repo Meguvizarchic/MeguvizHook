@@ -210,6 +210,19 @@ public class ChainArguments101Test {
         assertArrayEquals("framework slots are never written", new Object[]{3, 4}, written.slots);
     }
 
+    @Test public void readsWithoutALaterReaderProceedWithTheIncomingArguments() throws Throwable {
+        RecordingChain last = new RecordingChain(2, 3, 4);
+        assertEquals(7, run(spec("args.mutable.read").access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> assertEquals(4, ((ReadArgsInvocation) i).getArgument(1))), last));
+        assertEquals(Arrays.asList("getArg0", "getArg1", "proceed()"), last.calls);
+
+        RecordingChain observed = new RecordingChain(2, 3, 4);
+        assertEquals(7, run(spec("args.mutable.read.after").access(ParameterAccess.MUTABLE_ARGS)
+                .before(i -> assertEquals(4, ((ReadArgsInvocation) i).getArgument(1)))
+                .after((i, r) -> assertEquals(3, ((ReadArgsInvocation) i).getArgument(0))), observed));
+        assertEquals(Arrays.asList("getArg0", "getArg1", "proceed(args)"), observed.calls);
+    }
+
     @Test public void argumentViewIsRandomAccessUnmodifiableAndBounded() {
         RecordingChain recording = new RecordingChain(2, 3, null);
         List<?> view = new LibXposed101Backend.Chain101Invocation(null, recording.chain(), 2).readOnlyArguments();
@@ -283,7 +296,7 @@ public class ChainArguments101Test {
             assertEquals("direct", transport(framework.hooker.get()));
             RecordingChain chain = new RecordingChain(2, 3, 4);
             assertEquals(7, framework.hooker.get().intercept(chain.chain()));
-            assertEquals(Arrays.asList("getArg0", "getArg1", "proceed(args)"), chain.calls);
+            assertEquals(Arrays.asList("getArg0", "getArg1", "proceed()"), chain.calls);
         } finally {
             env.close();
         }

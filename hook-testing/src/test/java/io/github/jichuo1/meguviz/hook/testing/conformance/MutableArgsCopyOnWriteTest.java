@@ -76,7 +76,7 @@ public final class MutableArgsCopyOnWriteTest {
         } finally { env.close(); }
     }
 
-    @Test public void beforeOnlyRetainsSharedArrayAndPassesItDownstream() {
+    @Test public void beforeOnlyReadsKeepTheSharedIncomingArguments() {
         CapturingBackend backend = new CapturingBackend();
         HookEnvironment env = HookEnvironment.create(backend);
         Object[] shared = {3, 4};
@@ -95,9 +95,10 @@ public final class MutableArgsCopyOnWriteTest {
                 @Override public Object thisObject() { return null; }
                 @Override public Object[] arguments() { materializations.incrementAndGet(); return shared; }
                 @Override public Object proceed(Object[] supplied) {
-                    assertSame(shared, supplied);
-                    assertArrayEquals(new Object[]{9, 4}, supplied);
-                    return (Integer) supplied[0] + (Integer) supplied[1];
+                    // Nothing was written and nobody reads afterwards: the incoming slots are kept.
+                    assertNull(supplied);
+                    assertArrayEquals(new Object[]{9, 4}, shared);
+                    return (Integer) shared[0] + (Integer) shared[1];
                 }
             });
             assertEquals(DispatchResult.Kind.RETURNED, result.kind());

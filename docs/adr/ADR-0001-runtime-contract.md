@@ -29,7 +29,7 @@
 | READ_ARGS | 仅当前线程、当前回调内读取；逃逸/跨线程抛合同异常 | `InvocationFrame.check()` |
 | READ_ARGS_VIEW | 显式借用入口只读参数视图，回调结束即不可访问；保留原参数下传，不承诺深拷贝或框架零分配 | `BackendInvocation.readOnlyArguments()`；flyweight 传输为 `ChainAccessor.argument` |
 | ENTRY_SNAPSHOT | 进入注册时的**浅槽快照**：复制数组、共享对象；不深拷贝、不回滚对象内部 | `args.clone()` |
-| MUTABLE_ARGS | 写入经 primitive/引用/null 校验，对下游 continuation 生效；首次访问参数槽时获取后端参数数组，下游前已获取则传给下游 | `InvocationFrame`、`TypeChecks` |
+| MUTABLE_ARGS | 写入经 primitive/引用/null 校验，对下游 continuation 生效；首次访问参数槽时获取后端参数数组，下游前已获取则传给下游（例外见下文） | `InvocationFrame`、`TypeChecks` |
 | AROUND | 与 before/after 互斥（本版）；continuation at-most-once | `Dispatcher.dispatchAround` |
 
 同一 invocation 不可跨线程重用；每个回调收到独立借用视图，其 invocation 和结果槽在该回调返回后
@@ -51,6 +51,10 @@ frame，不共享 ThreadLocal 可变数组。独立视图引入的分配成本�
 后端原参数下传，之后的读取再向后端获取。后端未承诺此数组独占，回调在各阶段读取与下游一致的
 参数槽；参数对象自身不会被深拷贝。获取失败的普通异常由触发访问的回调观察，致命事件仍直接重抛。
 `READ_ARGS` 与 `ENTRY_SNAPSHOT` 仍在入口获取（后者再复制快照），下游收到该实时数组。
+
+例外：注册只有 before 回调（没有 after 或 around）且没有成功写入参数槽时，下游以 `null` 保留原参数，对上述三种复制参数的
+形状都适用。此后不再有回调读取参数，因此回调所见不变。原因是 LSPosed 2.2.2 的 `proceed(args)` 每次都会生成一条用不到的报错文案，
+而 `proceed()` 不会。
 
 `HookSpec.Builder.replaceConstant(value)` 显式声明独占的常量替换，不能与回调或非 NO_ARGS 形状
 组合。解析后在安装任何目标前校验返回类型，使用调用方提供的同一对象引用；执行仍受注册状态、
