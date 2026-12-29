@@ -75,6 +75,7 @@
 
 - 1.2.3 候选包（未签名、未上传）：`build/central-candidate-1.2.3-20261229`，版本来自新的默认值。`central-consumer` 的 `gradle` / `pom` 模式通过。`dex-ref-hook-consumer` 固定使用 `meguviz-bom:1.2.0`，因此用同一源码的本地演练包 `build/local-rehearsal-1.2.3src-20261229`（版本号 1.2.0，禁止上传）验证，两种模式通过；两份包 8 个模块的 class 逐个一致。上面的 wave3 候选包早于后续修复，不再使用。日志在 `work/evidence/local/release-1.2.3-20261229/`。
 - `copyOf` 改动（`80a9f75`）之后重新生成的候选包为 `build/central-candidate-1.2.3-r2-20261229`，取代上一条中的候选包；演练包为 `build/local-rehearsal-1.2.3src-r2-20261229`（版本号 1.2.0，禁止上传）。两套消费者的 `gradle` / `pom` 模式均通过，两份包 8 个模块的 class 逐个一致。日志在 `work/evidence/local/release-1.2.3-r2-20261229/`。
+- 只有 before 且未写参数的注册改走 `proceed()`，避开 LSPosed 2.2.2 在 `proceed(args)` 中的多余开销；真机 B02 每次调用 1316.5 → 1187.3 ns，B01、B04 无可分辨变化。BIL 默认的单 `before` 只读不写时可直接受益。r2 候选包不含此改动，须重新生成。数据见 `docs/research/device-performance-plan.md`，原始记录在 `work/evidence/local/loop-aa-1.2.3-20261229/compare-last-reader-*`。
 - 发布 1.2.3 前须处理 BOM：已发布的 `meguviz-bom:1.2.0` 仍管理 1.2.0，候选包中没有 BOM。
 
 - 接入文档补充：常量与替换结果按 `==` 比较；`FakeBackend` 只走 `dispatch()`，未设 `onTarget` 时原方法返回 `null`；构造器改用 `constructorReceiver()`。
