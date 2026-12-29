@@ -15,7 +15,7 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 | `hook-ref-bridge` | JAR（Java 17） | 是 | 是 | 依赖 `meguviz-ref-core:1.2.0`，按描述符定位成员 |
 | `hook-dex-bridge` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | 依赖 `dexmeguviz-android:1.2.0` 与 `ref-core:1.2.0`，含 `DexRefHookBridge.queryAndBindBatch` |
 | `backend-libxposed-101` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed101Backend`（配 `compileOnly libxposed:api:101.0.0`） |
-| `backend-libxposed-102` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed102Backend`、`ReloadSession`、`BinderTrace102` |
+| `backend-libxposed-102` | AAR（Android `minSdk 27` / Java 17） | 是 | 是 | `LibXposed102Backend`、`LibXposed102ReloadSession`、`BinderTrace102` |
 
 ### `1.2.0` 新增 API 清单
 
@@ -23,7 +23,7 @@ Maven Central 已发布 `io.github.jichuo1.meguviz.hook:*:1.2.0` 共 8 个制品
 
 - `hook-dex-bridge` 全模块：`DexRefHookBridge.queryAndBindBatch`、`bind`、`bindBatch`、`QueryBatch`、`Batch`、`QueryBindings`、`CandidateBinding`。
 - `backend-libxposed-102`：`BinderTrace102.slicedReceiver(...)`、`BinderTrace102.slicedReceiverForFrameSizes(...)`、`ModuleRemoteTraceWriter102.slicedBatchReceiver(...)`。
-- `hook-core`：`HookEnvironment.installRequired(HookSpec)`、`HookInstallException`、`BatchTraceTransport.newSession(...)`、`BatchTraceTransport.slicedReceiver(...)`、`BatchTraceTransport.slicedBatchReceiver(...)`、`JsonLineTraceTransport.write(...)`。
+- `hook-core`：`HookEnvironment.installRequired(HookSpec)`、`HookInstallException`、`BatchTraceTransport.newSession(...)`、`BatchTraceTransport.slicedReceiver(...)`、`BatchTraceTransport.slicedBatchReceiver(...)`。
 - `hook-dsl`：`HookOwnerScope.installRequired(...)`、`HookOwnerScope.installAll(onReceipt, ...)`。
 - `hook-ref-bridge`：`MeguvizRefResolverSession.ResolutionMode.RAW_IF_AVAILABLE`（搭配 Ref `1.2.0` 的 `resolveRaw` / `isCurrent`）及 `MeguvizRefMemberResolver` 实现 `BatchMemberResolver`。
 

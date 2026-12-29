@@ -2,7 +2,7 @@
 
 `hook-ref-bridge` 将 MeguvizRef 的成员定位能力接入 MeguvizHook 的 `MemberResolver` 接口。它是独立的 Java 17 模块，不修改 `hook-core` 或后端的默认依赖；解析只在安装期执行，不参与每次 Hook 回调，也不直接承诺性能提升。
 
-> **版本与适用范围说明**：Maven Central 已发布 `io.github.jichuo1.meguviz.hook:hook-ref-bridge:1.2.0`（传递依赖 `meguviz-ref-core:1.2.0`，支持 `BatchMemberResolver` 批共享、`ResolutionMode.RAW_IF_AVAILABLE` 与 `CodeScope.isCurrent`）。仓库源码与之一致，并由 `legacyRefTest` 检查同一编译产物在 Ref `1.0.0` 运行时上的保守兼容路径。相关测试仅覆盖 JVM 契约与受控夹具，不代表真实框架安装或 ART 运行时行为。
+> **版本与适用范围说明**：Maven Central 已发布 `io.github.jichuo1.meguviz.hook:hook-ref-bridge:1.2.0`（传递依赖 `meguviz-ref-core:1.2.0`，支持 `BatchMemberResolver` 批共享、`ResolutionMode.RAW_IF_AVAILABLE` 与 `CodeScope.isCurrent`）。仓库源码在 `1.2.0` 之后另有改动，并由 `legacyRefTest` 检查同一编译产物在 Ref `1.0.0` 运行时上的保守兼容路径。相关测试仅覆盖 JVM 契约与受控夹具，不代表真实框架安装或 ART 运行时行为。
 
 ## 依赖接入与最小示例
 

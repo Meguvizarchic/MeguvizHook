@@ -53,7 +53,7 @@ frame，不共享 ThreadLocal 可变数组。独立视图引入的分配成本�
 `READ_ARGS` 与 `ENTRY_SNAPSHOT` 仍在入口获取（后者再复制快照），下游收到该实时数组。
 
 例外：注册只有 before 回调（没有 after 或 around）且没有成功写入参数槽时，下游以 `null` 保留原参数，对上述三种复制参数的
-形状都适用。此后不再有回调读取参数，因此回调所见不变。原因是 LSPosed 2.2.2 的 `proceed(args)` 每次都会生成一条用不到的报错文案，
+形状都适用。此后本注册不再有回调读取参数，因此本注册的回调所见不变。下游旧式 Hook 若原地修改参数数组，修改会落在框架的原数组上，上游 Hook 在下游返回后可以读到，与本注册不存在时一致。原因是 LSPosed 2.2.2 的 `proceed(args)` 每次都会生成一条用不到的报错文案，
 而 `proceed()` 不会。
 
 `HookSpec.Builder.replaceConstant(value)` 显式声明独占的常量替换，不能与回调或非 NO_ARGS 形状
