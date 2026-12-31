@@ -30,8 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>{@code SystemClock.elapsedRealtime} with NO_ARGS (the SDK never materializes arguments),</li>
  *   <li>{@code TextUtils.isEmpty} with READ_ARGS (read-only observation, result untouched).</li>
  * </ul>
- * Loading of this sample on a real 102 runtime has NOT been verified in this slice; see
- * work/hook/release_artifact_audit.json for the exact verification state.
+ * Loading this sample on a real API 102 runtime remains unverified for this revision.
  */
 public final class SampleHookEntry extends XposedModule {
     private static final String TAG = "MeguvizHookSample";

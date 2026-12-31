@@ -35,9 +35,6 @@ JMH，只说明同一宿主上新旧实现的相对差异，不是 ART、真实�
 替换且 ART 无收益）；改变 `inFlight` 计数语义（单线程 LongAdder 更慢）；把 Ref 计划切换到 MethodHandle
 （异常、转换与调用者语义不同，Android 运行时不能依赖 LambdaMetafactory）。
 
-下一轮候选：在真实 101/102 框架上用 B01–B06 复测；`inFlight` 多线程争用；`Chain10xInvocation` 每次调用的
-24 B 适配器；桥在 Ref 1.1 发布后改用 `resolveRaw` 与单锁 `isCurrent`；等待到期的定时评估。
-
 ## 生命周期与通信约束
 
 关闭请求、已认领工作退出、框架入口恢复和物理释放是不同状态。安装和替换期间的外部回调仍可能与调用方或框架形成等待环；非等待关闭请求只提供协调入口，不自动执行清理，也不证明所有锁环已消除。参见[显式请求关闭](close-request.md)与[热重载接入](hot-reload-102.md)。
