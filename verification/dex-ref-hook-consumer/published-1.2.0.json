@@ -1,0 +1,77 @@
+{
+  "version": "1.2.0",
+  "repository": "https://repo.maven.apache.org/maven2/",
+  "scope": "Published dependency-resolution regression baseline only",
+  "bom": {
+    "group": "io.github.jichuo1.meguviz",
+    "module": "meguviz-bom",
+    "pom": "3f55e662cf249bb979adbabfd16e6d9bf016e69b64a51fc7d660976c7d1fcaae",
+    "metadata": "1cd4bee6c9b46d9dd3ea96df096422f44331028205c131ec87b4a80aafe8c101",
+    "constraints": 33
+  },
+  "artifacts": {
+    "meguviz-ref-core": {
+      "group": "io.github.jichuo1.meguviz",
+      "repository": "refRepo",
+      "extension": "jar",
+      "property": "expectedRefSha256",
+      "sha256": "1e54b0510cec9b783f00ac28e0aa71ca0c2ae5e98ce084bce268515f535fabcf",
+      "pom": "ef464886f4ac8c2d52be0b85e2aec2fa6603d55ba95d641a97c01ff8cb3510e2",
+      "metadata": "2114d394864f68607330fcbffc932beeba97ea1c613c82d79669bbd64790797b"
+    },
+    "dexmeguviz-android": {
+      "group": "io.github.jichuo1.dexmeguviz",
+      "repository": "dexRepo",
+      "extension": "aar",
+      "property": "expectedDexAarSha256",
+      "sha256": "7f7bdb98244532ca0997c07c186f3a3c36e4fc2ce1c8cc0e9f85415ee7dce6d8",
+      "pom": "1137edd4a4e7744565aec99cd1d79e89d9f27d7b5d4d042d8fddb8e12b070912",
+      "metadata": "5c68e91896c7d9a56db56869f23e236333f11c1dfdc90b891a7744f7a55e2330"
+    },
+    "hook-api": {
+      "group": "io.github.jichuo1.meguviz.hook",
+      "repository": "hookRepo",
+      "extension": "jar",
+      "property": "expectedHookApiSha256",
+      "sha256": "f01ce98fc9ad53f2d8142b733f331bba10c67ce4c0cc13c1e745653be9aa118d",
+      "pom": "c93e479317d72d9589be9797efc097e1cded25b490a61ad6489d0e620f4254a7",
+      "metadata": "ccef09fc38e83a202813e4d0450ee2570b0b5f497e0cea6f9c6811640b948c25"
+    },
+    "hook-core": {
+      "group": "io.github.jichuo1.meguviz.hook",
+      "repository": "hookRepo",
+      "extension": "jar",
+      "property": "expectedHookCoreSha256",
+      "sha256": "74ca84424362b35f09ebfac6ce3cc8d5b400ba056361db44c0cb1c6ab9bd2f39",
+      "pom": "b1a0a0cb2c89dda1d6fa852ee14f5ff698a2452a95b95fe39da280fce63f36d5",
+      "metadata": "91ad58142e24efeffdd25e930c2d71f33d90e1dd049832a0e72462e286c1b962"
+    },
+    "hook-testing": {
+      "group": "io.github.jichuo1.meguviz.hook",
+      "repository": "hookRepo",
+      "extension": "jar",
+      "property": "expectedHookTestingSha256",
+      "sha256": "53b0709c8c0641df5740844917c85224eedcd2ce90f36352004c4538ac6dcb13",
+      "pom": "8d52a7ceded75a9946306121dd0933eeb7d648202caf81da9819e0c6265c6f03",
+      "metadata": "78101d15e67017286c36c8217fd21750279aab80809c1c389997a2115ea69004"
+    },
+    "hook-ref-bridge": {
+      "group": "io.github.jichuo1.meguviz.hook",
+      "repository": "hookRepo",
+      "extension": "jar",
+      "property": "expectedRefBridgeSha256",
+      "sha256": "68c5164efa20e90776d1ad3e751453241dc2ab84eae88de8aa9136c7822d16a9",
+      "pom": "c639bb4ad34f6c448b999892b57686fda31c9c1a9a8fe3a2343e18f5577108dd",
+      "metadata": "4846a1eb4408fd228d56c545a3690e8ba50e87c40a068fe1397162e69f6f2be6"
+    },
+    "hook-dex-bridge": {
+      "group": "io.github.jichuo1.meguviz.hook",
+      "repository": "hookRepo",
+      "extension": "aar",
+      "property": "expectedDexBridgeSha256",
+      "sha256": "016c9e645fa665b2f09861e523c755b497fffb1cf7fb1ef29966f4983a5f4e48",
+      "pom": "cb55f7504e2a4b12e8a0c401837572da3a1e0e297816f850f47e2062c9fd2841",
+      "metadata": "bbe88a41b911b6746ab883821b1588d2d9a70ef5ff7440300314b6b4e97d73a4"
+    }
+  }
+}

@@ -3,12 +3,12 @@ pluginManagement {
     plugins { id("com.android.application") version "9.5.3" }
 }
 
-val hookRepo = providers.gradleProperty("hookRepo").orNull ?: error("Set -PhookRepo to the candidate Maven repository")
-val refRepo = providers.gradleProperty("refRepo").orNull ?: error("Set -PrefRepo to the candidate Maven repository")
-val dexRepo = providers.gradleProperty("dexRepo").orNull ?: error("Set -PdexRepo to the candidate Maven repository")
-val bomRepo = providers.gradleProperty("bomRepo").orNull ?: error("Set -PbomRepo to the candidate BOM repository")
+val hookRepo = providers.gradleProperty("hookRepo").orNull?.takeIf { it.isNotBlank() } ?: error("Set -PhookRepo to the candidate Maven repository")
+val refRepo = providers.gradleProperty("refRepo").orNull?.takeIf { it.isNotBlank() } ?: error("Set -PrefRepo to the candidate Maven repository")
+val dexRepo = providers.gradleProperty("dexRepo").orNull?.takeIf { it.isNotBlank() } ?: error("Set -PdexRepo to the candidate Maven repository")
+val bomRepo = providers.gradleProperty("bomRepo").orNull?.takeIf { it.isNotBlank() } ?: error("Set -PbomRepo to the candidate BOM repository")
 val metadataMode = providers.gradleProperty("metadataMode").orElse("gradle").get()
-require(metadataMode in setOf("gradle", "pom"))
+require(metadataMode in setOf("gradle", "pom")) { "metadataMode must be gradle or pom" }
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

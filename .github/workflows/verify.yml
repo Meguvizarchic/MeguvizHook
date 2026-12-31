@@ -222,6 +222,11 @@ jobs:
             -PcentralRepo="file://${GITHUB_WORKSPACE}/${STAGING}" -PcentralVersion="$PREVIEW_VERSION" \
             -PconsumerKotlin=2.3.21 --no-build-cache --console=plain
 
+      - name: Check published 1.2.0 dependency regression in isolated repositories
+        shell: bash
+        timeout-minutes: 20
+        run: python3 verification/dex-ref-hook-consumer/verify_published.py
+
   # Manual only: the shared contract tests on ART. There is no Xposed framework here, so this covers
   # runtime compatibility down to the minimum API level, not real interception or performance.
   android-runtime:

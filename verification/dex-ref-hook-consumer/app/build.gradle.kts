@@ -1,8 +1,11 @@
+import groovy.json.JsonOutput
 import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 
 plugins { id("com.android.application") }
 
-val fixtureDex = providers.gradleProperty("fixtureDex").orNull ?: error("Set -PfixtureDex to the self-authored fixture classes.dex")
+val fixtureDex = providers.gradleProperty("fixtureDex")
 abstract class PrepareProbeDex : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
     abstract val sourceFile: RegularFileProperty
@@ -14,7 +17,8 @@ abstract class PrepareProbeDex : DefaultTask() {
     }
 }
 val prepareFixture = tasks.register<PrepareProbeDex>("prepareFixture") {
-    sourceFile.set(file(fixtureDex))
+    // Leave the required @InputFile unset when absent. Gradle validates it only if this task runs.
+    fixtureDex.orNull?.takeIf { it.isNotBlank() }?.let { sourceFile.set(file(it)) }
     outputDirectory.set(layout.buildDirectory.dir("generated/fixture-assets"))
 }
 
@@ -59,36 +63,126 @@ dependencies {
 }
 
 abstract class VerifyCandidateRuntime : DefaultTask() {
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE)
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val runtimeFiles: ConfigurableFileCollection
-    @get:Input abstract val expectedRefSha256: Property<String>
-    @get:Input abstract val expectedHookCoreSha256: Property<String>
-    @get:Input abstract val expectedDexBridgeSha256: Property<String>
+    @get:Input abstract val artifactIdentities: ListProperty<String>
+    @get:Input abstract val selectedBoms: ListProperty<String>
+    @get:Input abstract val expectedHashes: MapProperty<String, String>
+    @get:Input abstract val strict: Property<Boolean>
+    @get:Input abstract val metadataMode: Property<String>
     @get:OutputFile abstract val reportFile: RegularFileProperty
-    @TaskAction fun verify() {
-        val hashes = runtimeFiles.files.sortedBy { it.name }.associateWith { artifact ->
-            MessageDigest.getInstance("SHA-256").digest(artifact.readBytes())
-                .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
         }
-        val ref = hashes.entries.single { it.key.name == "meguviz-ref-core-1.2.0.jar" }
-        val expected = expectedRefSha256.get()
-        check(expected.isEmpty() || ref.value == expected) { "Resolved Ref candidate does not match the selected SHA-256" }
-        val core = hashes.entries.single { it.key.name == "hook-core-1.2.0.jar" }
-        val bridge = hashes.entries.single { it.key.name == "hook-dex-bridge-1.2.0.aar" }
-        check(expectedHookCoreSha256.get().isEmpty() || core.value == expectedHookCoreSha256.get()) { "Resolved Hook core candidate mismatch" }
-        check(expectedDexBridgeSha256.get().isEmpty() || bridge.value == expectedDexBridgeSha256.get()) { "Resolved Dex bridge candidate mismatch" }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
+    @TaskAction fun verify() {
+        val files = runtimeFiles.files.sortedBy { it.name }
+        val byName = files.associateBy { it.name }
+        check(byName.size == files.size) {
+            val duplicates = files.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys.sorted()
+            "Duplicate runtime filenames: $duplicates"
+        }
+        val pins = expectedHashes.get()
+        val strictMode = strict.get()
+        val identities = artifactIdentities.get()
+        val bom = "io.github.jichuo1.meguviz:meguviz-bom:1.2.0"
+        val required = pins.keys.associateWith { gav ->
+            val (_, module, version) = gav.split(':')
+            val extension = if (module == "hook-dex-bridge" || module == "dexmeguviz-android") "aar" else "jar"
+            "$module-$version.$extension"
+        }
+        if (strictMode) {
+            check(required.size == 7 && required.values.toSet().size == 7) { "Invalid candidate artifact inventory" }
+            check(selectedBoms.get() == listOf(bom)) { "Expected exactly one direct platform: $bom" }
+            val expected = required.map { (gav, filename) -> "$gav|$filename" }.sorted()
+            check(identities.sorted() == expected && byName.keys == required.values.toSet()) {
+                val missing = expected - identities.toSet()
+                val extra = identities - expected.toSet()
+                val duplicates = identities.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.sorted()
+                "Candidate runtime mismatch: missing=$missing extra=$extra duplicates=$duplicates"
+            }
+        }
+        val legacyFiles = setOf("meguviz-ref-core-1.2.0.jar", "hook-core-1.2.0.jar", "hook-dex-bridge-1.2.0.aar")
+        val digestPattern = Regex("[0-9a-fA-F]{64}")
+        for ((gav, pin) in pins) {
+            if (strictMode || pin.isNotEmpty()) {
+                check(pin.matches(digestPattern)) { "Missing or invalid SHA-256 for $gav" }
+            }
+        }
+        val hashes = files.associate { it.name to sha256(it) }
+        for ((gav, filename) in required) {
+            val pin = pins.getValue(gav)
+            val legacyRequired = filename in legacyFiles
+            if (!strictMode && pin.isEmpty() && !legacyRequired) continue
+            val actual = hashes[filename] ?: error("Missing candidate: $filename")
+            if (strictMode || pin.isNotEmpty()) {
+                check(identities.count { it == "$gav|$filename" } == 1) { "Wrong or ambiguous module for $filename" }
+                check(actual.equals(pin, ignoreCase = true)) { "Resolved candidate SHA-256 mismatch: $gav" }
+            }
+        }
         val report = reportFile.get().asFile
         report.parentFile.mkdirs()
-        report.writeText(hashes.entries.joinToString(",\n", "{\n", "\n}\n") { (file, hash) ->
-            "  \"${file.name}\": \"$hash\""
-        })
+        // Keep the legacy filename -> digest format. Strict reports have a separate path and schema.
+        val payload = if (strictMode) mapOf(
+            "mode" to metadataMode.get(), "platform" to bom, "platformBytesVerified" to false,
+            "artifacts" to required.toSortedMap().mapValues { (_, filename) ->
+                mapOf("file" to filename, "sha256" to hashes.getValue(filename))
+            }
+        ) else hashes
+        val json = JsonOutput.toJson(payload)
+        report.writeText(JsonOutput.prettyPrint(json) + "\n")
+        logger.lifecycle("Candidate runtime: strict=$strictMode, mode=${metadataMode.get()}, files=${files.size}")
     }
 }
 
+val strictRuntime = providers.gradleProperty("strictCandidateRuntime").map {
+    it.toBooleanStrictOrNull() ?: error("strictCandidateRuntime must be true or false")
+}.orElse(false)
+val candidateMetadataMode = providers.gradleProperty("metadataMode").orElse("gradle")
+
 tasks.register<VerifyCandidateRuntime>("verifyCandidateRuntime") {
-    runtimeFiles.from(configurations.named("releaseRuntimeClasspath"))
-    expectedRefSha256.set(providers.gradleProperty("expectedRefSha256").orElse(""))
-    expectedHookCoreSha256.set(providers.gradleProperty("expectedHookCoreSha256").orElse(""))
-    expectedDexBridgeSha256.set(providers.gradleProperty("expectedDexBridgeSha256").orElse(""))
-    reportFile.set(layout.buildDirectory.file("reports/candidate-runtime.json"))
+    // Resolve the Android variant configuration only when this verification task is configured.
+    val candidateRuntime = configurations.named("releaseRuntimeClasspath")
+    val candidateArtifacts = candidateRuntime.flatMap { it.incoming.artifacts.resolvedArtifacts }
+    val candidateRoot = candidateRuntime.flatMap { it.incoming.resolutionResult.rootComponent }
+    runtimeFiles.from(candidateArtifacts.map { results -> results.map { it.file } })
+    artifactIdentities.set(candidateArtifacts.map { results ->
+        results.map { artifact ->
+            val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
+            if (id == null) "non-module|${artifact.file.name}"
+            else "${id.group}:${id.module}:${id.version}|${artifact.file.name}"
+        }.sorted()
+    })
+    selectedBoms.set(candidateRoot.map { root ->
+        root.dependencies.filterIsInstance<ResolvedDependencyResult>()
+            .mapNotNull { it.selected.id as? ModuleComponentIdentifier }
+            .filter { it.group == "io.github.jichuo1.meguviz" && it.module == "meguviz-bom" }
+            .map { "${it.group}:${it.module}:${it.version}" }
+    })
+    val hook = "io.github.jichuo1.meguviz.hook"
+    val properties = mapOf(
+        "io.github.jichuo1.meguviz:meguviz-ref-core:1.2.0" to "expectedRefSha256",
+        "io.github.jichuo1.dexmeguviz:dexmeguviz-android:1.2.0" to "expectedDexAarSha256",
+        "$hook:hook-api:1.2.0" to "expectedHookApiSha256",
+        "$hook:hook-core:1.2.0" to "expectedHookCoreSha256",
+        "$hook:hook-testing:1.2.0" to "expectedHookTestingSha256",
+        "$hook:hook-ref-bridge:1.2.0" to "expectedRefBridgeSha256",
+        "$hook:hook-dex-bridge:1.2.0" to "expectedDexBridgeSha256"
+    )
+    for ((gav, key) in properties) expectedHashes.put(gav, providers.gradleProperty(key).orElse(""))
+    strict.set(strictRuntime)
+    metadataMode.set(candidateMetadataMode)
+    val name = if (strictRuntime.get()) "candidate-runtime-strict-${candidateMetadataMode.get()}.json" else "candidate-runtime.json"
+    reportFile.set(layout.buildDirectory.file("reports/$name"))
+    outputs.upToDateWhen { false }
 }

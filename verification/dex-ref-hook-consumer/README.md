@@ -50,11 +50,48 @@ release 使用 R8，并保留被静态扫描的自编 fixture 声明；没有禁
 `--bridge-classes` 仅供开发诊断，不能替代候选 AAR 字节验证。宿主 JNI DLL 的源码对应关系
 必须另行证明，脚本不会由一次运行自动推断。
 
-`-PexpectedRefSha256=<选定核心JAR的SHA256> :app:verifyCandidateRuntime` 从实际
-`releaseRuntimeClasspath` 核验 Ref 字节，并输出所有解析制品的哈希。它可防止同 GAV 的本地
-修复候选误消费旧字节；BOM 自身也应固定哈希和成员清单。
-本轮另用 `-PexpectedHookCoreSha256`、`-PexpectedDexBridgeSha256` 强制匹配新候选的
-core JAR 与组合桥 AAR，防止版本号相同却使用旧字节。
+### 核对运行时制品
+
+指定上述四个候选仓库后，显式运行 `:app:verifyCandidateRuntime`。单独核验依赖无需 `fixtureDex`；
+生成 APK 仍要求提供真实的自编 DEX 夹具。普通模式沿用
+`app/build/reports/candidate-runtime.json` 的文件名到 SHA-256 映射；未提供的摘要不会被校验。
+同名文件无法在这个映射中无歧义地表示，因此拒绝重复文件名。单独执行 `assemble` 不代表完成核验。
+
+要核实联合对照实际用到的字节，添加 `-PstrictCandidateRuntime=true`，并用 `-P参数名=64位十六进制摘要`
+传入以下七个值。预期值取自事先选定的候选制品清单，不能从本次解析报告反填。
+
+| 运行时制品 | 参数名 |
+| --- | --- |
+| meguviz-ref-core JAR | `expectedRefSha256` |
+| dexmeguviz-android AAR | `expectedDexAarSha256` |
+| hook-api JAR | `expectedHookApiSha256` |
+| hook-core JAR | `expectedHookCoreSha256` |
+| hook-testing JAR | `expectedHookTestingSha256` |
+| hook-ref-bridge JAR | `expectedRefBridgeSha256` |
+| hook-dex-bridge AAR | `expectedDexBridgeSha256` |
+
+严格模式要求 `releaseRuntimeClasspath` 解析出的七项制品与此演练工程的 `1.2.0` 坐标和文件名逐项对应，
+并检查直接依赖的 BOM 选中版本为 `1.2.0`。`gradle` 与 `pom` 模式分别输出
+`app/build/reports/candidate-runtime-strict-gradle.json` 和 `candidate-runtime-strict-pom.json`。
+每次核验都重新执行。核验前为本次运行保留独立的构建目录或归档旧报告；只有本次命令成功退出后生成的报告可用。
+解析失败可能发生在任务动作执行之前，因此目录中原有的成功报告不能作为本次运行的证据。
+
+BOM 属于平台依赖，未作为运行时文件参与七项摘要比对。其元数据字节和完整成员约束仍须另行核验。
+核验通过仅说明选中的运行时依赖符合给定摘要，不证明 JNI 来源、最终 APK 内容或性能。
+
+### 已发布 1.2.0 的回归基线
+
+手动 `Verify` 的未签名预演任务另外核对 Maven Central 已发布的 `1.2.0`。该检查使用独立记录的
+七项运行时制品 SHA-256，以及 BOM 和各模块的 POM、Gradle 元数据摘要；下载到本次远端任务的
+临时文件仓库后，从四条独占仓库路由分别执行 `gradle` 与 `pom` 模式。两种模式使用相同的七份制品字节，
+但物理隔离元数据：`gradle` 仓库只提供 `.module`，`pom` 仓库只提供 `.pom`，防止元数据回退掩盖问题。
+
+每种严格模式连续执行两次，第二次要求复用配置缓存并重新生成本次报告。另核对普通模式的旧报告格式，
+以及故意传入错误摘要、缺少必需摘要后任务是否拒绝。各轮报告在临时目录内分别核对，退出失败时不沿用旧成功报告。
+独立工程与 Gradle 用户目录仅在该次检查期间使用，结束后清理。工作流日志保留检查结论。
+
+这个检查验证已发布依赖图和校验工具。它不验证开发分支的联合候选、JNI、最终 APK、真机执行或性能。
+同一版本号的本地演练包可能具有不同字节，不能用演练报告反填正式版摘要，也不能把演练包上传。
 
 设备安装/启动由操作方明确执行；构建不会操作设备。每次资格采集应使用新进程，启动后的
 `MeguvizBridge120` 日志包含 `MEGUVIZ_BRIDGE_OK` 或错误与堆栈；同进程重复触发不属于此单次探针。
