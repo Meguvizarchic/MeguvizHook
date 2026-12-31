@@ -137,14 +137,3 @@ Hook 线程代价（`CaptureSignalCostBenchmark`，连续失败、每次捕获�
 - 默认路径的 Hook 线程唤醒：会在 Hook 线程上执行执行器提交，只能显式选择。
 - 等待到期的定时评估（在 `observedAt + wait` 处安排一次性评估）：可去掉等待路径的量化误差，但
   需要管理并取消额外的 `ScheduledFuture`，本轮未做。
-
-## 7. 下一轮
-
-- 在设备上（ART，真实 Binder 往返）重测编码、批帧和信号唤醒，尤其是唤醒延迟与功耗；本文数字
-  不能外推。
-- 等待到期定时评估（见上）；或允许 `requestPoll` 携带“立即发送”提示，供进程退到后台时刷新。
-- `RecordWriter` 的切片变体（数组＋偏移＋长度）可让批帧发送直接
-  `writeByteArray(frame, 0, size)`，省去最后的裁剪复制；需要新的可选接口，线格式不变。
-- JSONL 估算对非 ASCII 消息偏小：可只在消息包含非 ASCII 时做一次 UTF-8 长度扫描。
-- 模块侧接收：`compressedReceiver` 与 `ModuleRemoteTraceWriter102.writeBatch` 组合后，可评估在
-  文件流上合并一次写入的系统调用数与额外复制的取舍。

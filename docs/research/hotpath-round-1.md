@@ -133,11 +133,3 @@ MEGA 下直接传输对照（同为新 core + GET_ARG）：单 before NO_ARGS 11
 - 延迟物化后，后端 `arguments()` 的普通异常改由触发访问的回调观察（之前在 frame 构造时直接抛出）。
 - `PlanChannel` 走直接路径后，后端看到的是原样抛出的异常而非 `DispatchResult.THREW`；101/102 原本即重新抛出，
   外部可见行为相同。
-
-## 6. 下一轮
-
-- `inFlight`：单线程 LongAdder 更慢（18.9 vs 10.2 ns），4 线程共享时快约 9 倍；需先在 ADR §5 / `CloseReport`
-  明确“在途数为近似统计”后再评估，或只对不覆盖任何工作的融合常量路径去掉计数。
-- `Chain10xInvocation` 每次调用仍分配 24 B；可让 hooker 直接实现 `BackendInvocation`，或为无参形状省去适配器。
-- 单 after 路径仍有 frame + 结果槽 + 适配器 120 B，可评估 frame 自身充当结果槽（需保持 `invocation != result`）。
-- 设备侧：用 B01–B06（`tools/performance`）在真实 101/102 框架上复测，尤其 B05（AROUND 单次 proceed）与 B02/B04。
