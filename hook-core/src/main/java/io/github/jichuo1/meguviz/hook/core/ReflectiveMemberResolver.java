@@ -191,20 +191,18 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             } else {
                 Method[] declared = batch == null ? type.getDeclaredMethods() : batch.declaredMethods(type);
                 int[] links = batch == null ? null : batch.index(declared);
-                int n = declared.length;
-                int first = links == null ? 0 : links[MemberBatch.bucket(descriptor.memberName(), n)] - 1;
-                for (int i = first; i >= 0 && i < n; i = links == null ? i + 1 : links[n + i] - 1) {
-                    Method method = declared[i];
-                    if (method.isBridge() || method.isSynthetic()) {
-                        continue;
+                if (links == null) {
+                    // Keep the ordinary scan independent of index traversal, including all misses.
+                    for (Method method : declared) {
+                        if (methodMatches(method, descriptor)) matches.add(method);
                     }
-                    if (!method.getName().equals(descriptor.memberName())) {
-                        continue;
+                } else {
+                    int n = declared.length;
+                    int first = links[MemberBatch.bucket(descriptor.memberName(), n)] - 1;
+                    for (int i = first; i >= 0; i = links[n + i] - 1) {
+                        Method method = declared[i];
+                        if (methodMatches(method, descriptor)) matches.add(method);
                     }
-                    if (!parametersMatch(method, descriptor) || !returnMatches(method, descriptor)) {
-                        continue;
-                    }
-                    matches.add(method);
                 }
                 if (batch != null && !matches.isEmpty()) batch.matched(declared);
             }
@@ -255,6 +253,13 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             if (!constructor.isSynthetic()) declared.add(constructor);
         }
         return declared.isEmpty() ? matches : declared;
+    }
+
+    /** Both traversal strategies apply exactly the same filters in the same order. */
+    private static boolean methodMatches(Method method, TargetSpec.DescriptorTarget descriptor) {
+        return !method.isBridge() && !method.isSynthetic()
+                && method.getName().equals(descriptor.memberName())
+                && parametersMatch(method, descriptor) && returnMatches(method, descriptor);
     }
 
     private static boolean parametersMatch(Executable executable, TargetSpec.DescriptorTarget descriptor) {
