@@ -306,18 +306,3 @@ frame 64；after 再加结果槽 32）与约 25–30 ns；同一 spec 每多一�
   类记录软失败，也只落在该持有类上。测试只在 HotSpot 上用隐藏类名的类加载器模拟旧 core，没有在真正缺少
   `ChainAccessor` 的 core 上链接后端；真实 ART/框架未验证。
 - 多线程基准在 4 核 SMT 主机上测得，手机大小核的缓存行为与此不同；主机负载很高，ns 噪声常达 ±10%。
-
-## 6. 独立审查
-
-提交前用 semantic reviewer 审查了 `bf0217d..8d40853`（报告 `.cache/notes/hotpath-2-review.md`）：确认两条传输上的
-frame/借用寿命、线程、形状、致命事件、标记转义、at-most-once proceed、延迟物化与槽位稳定规则未变，四个兼容方向
-成立；指出的计数器问题（每线程界限、拆分式退出线程前提、计数后分配的泄漏、读取顺序未被测试覆盖）、后端持有类
-与文档措辞已在 296d41b、813e853 中修正，并补了上述变异验证过的用例。
-
-## 7. 下一轮
-
-- 设备上用 B01–B06/B08 复测 flyweight 与在途计数（尤其多 binder 线程命中同一 hook 的场景）。
-- frame 仍有 64 B：可评估把 `proceedState`/`proceedOutcome`、`earlyResult`/`earlyThrowable` 合并，或为 NO_ARGS
-  单 before 提供不建 frame 的专用通道（需证明借用寿命规则不变）。
-- 单 after 的独立结果槽（32 B）：在保持 `invocation != result` 的前提下评估由 frame 内嵌。
-- 若负责人决定提供显式组规格，按 §4 的嵌套语义实现并补齐与“相邻 N 个注册”的差分测试。
