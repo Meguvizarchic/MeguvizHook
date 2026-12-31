@@ -32,7 +32,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 
@@ -383,25 +386,60 @@ public final class InstallAllContractTest {
     @Test public void closeFromAnotherThreadWaitsForTheWholeCall() throws Exception {
         HookEnvironment env = HookEnvironment.create(FakeBackend.create());
         List<RegistrationReceipt> receipts = new ArrayList<RegistrationReceipt>();
-        Thread closer = new Thread(env::close, "install-all-closer");
+        CountDownLatch attemptingClose = new CountDownLatch(1);
+        CountDownLatch receiptsDelivered = new CountDownLatch(2);
+        AtomicReference<Throwable> closeFailure = new AtomicReference<>();
+        Thread closer = new Thread(() -> {
+            try {
+                attemptingClose.countDown();
+                env.close();
+                assertEquals("close returned before both receipts", 0L, receiptsDelivered.getCount());
+            } catch (Throwable failure) {
+                closeFailure.set(failure);
+            }
+        }, "install-all-closer");
         closer.setDaemon(true);
-        env.installAll(Arrays.asList(
-                spec("closer.add", method("add", "int", "int")),
-                spec("closer.concat", method("concat", "java.lang.String", "java.lang.String"))),
-                receipt -> {
-                    receipts.add(receipt);
-                    if (receipts.size() > 1) return;
-                    closer.start();
-                    long start = System.nanoTime();
-                    while (closer.isAlive() && closer.getState() != Thread.State.BLOCKED
-                            && System.nanoTime() - start < 5_000_000_000L) Thread.yield();
-                    assertEquals("close waits for the environment monitor", Thread.State.BLOCKED, closer.getState());
-                });
-        closer.join(5000);
-        assertFalse(closer.isAlive());
-        assertTrue(receipts.get(0).isInstalled());
-        assertTrue("the close came after the last spec", receipts.get(1).isInstalled());
-        assertEquals(0, env.activeRegistrationCount());
+        try {
+            env.installAll(Arrays.asList(
+                    spec("closer.add", method("add", "int", "int")),
+                    spec("closer.concat", method("concat", "java.lang.String", "java.lang.String"))),
+                    receipt -> {
+                        // Monitor ownership is a contract. Thread.getState() is only a transient observation.
+                        assertTrue("receipt must run under the environment monitor", Thread.holdsLock(env));
+                        receipts.add(receipt);
+                        if (receipts.size() == 1) {
+                            closer.start();
+                            try {
+                                // Only wait for the signal immediately before close, never for close itself.
+                                assertTrue("closer did not start", attemptingClose.await(5, TimeUnit.SECONDS));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new AssertionError("interrupted while starting closer", interrupted);
+                            }
+                        }
+                        assertFalse("close cannot claim the environment during installAll", env.isCloseRequested());
+                        receiptsDelivered.countDown();
+                    });
+            closer.join(5000);
+            assertFalse("close did not finish after installAll", closer.isAlive());
+            if (closeFailure.get() != null) throw new AssertionError("closer failed", closeFailure.get());
+            assertEquals(2, receipts.size());
+            assertTrue(receipts.get(0).isInstalled());
+            assertTrue("the close came after the last spec", receipts.get(1).isInstalled());
+            assertTrue("the other thread completed close", env.isCloseRequested());
+            assertEquals(0, env.activeRegistrationCount());
+        } finally {
+            if (closer.isAlive()) {
+                closer.interrupt();
+                try {
+                    closer.join(5000);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw interrupted;
+                }
+            }
+            if (!closer.isAlive()) env.close();
+        }
     }
 
     @Test public void initializingDescriptorTargetsInitializeThroughTheBatch() {
