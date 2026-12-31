@@ -6,10 +6,16 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      member_lookup_ab:
+        description: 'Also compare the fixed pre-index and indexed JVM batches (b42b842 vs c1219cf)'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ inputs.member_lookup_ab && 'member-lookup-ab' || 'verify' }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.member_lookup_ab }}
 
 permissions:
   contents: read
@@ -351,3 +357,77 @@ jobs:
             !build/framework-cell/downloads
           if-no-files-found: warn
           retention-days: 14
+
+  member-lookup-ab:
+    name: JVM member lookup A/B (fixed revisions)
+    if: github.event_name == 'workflow_dispatch' && inputs.member_lookup_ab && github.repository == 'Meguvizarchic/MeguvizHook' && github.ref == 'refs/heads/optimize/post-1.2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the benchmark driver and pinned history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+      - name: Set up Android SDK for Gradle project configuration
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+      - name: Prepare identical benchmark sources and build both revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "${CI_COMPILE_SDK_PACKAGE}" "build-tools;${CI_BUILD_TOOLS}"
+          base=b42b842b88f31efb1e630d9c8f1e38e2cd02cee5
+          candidate=c1219cf931eb58af4c89bc690ae0470a562f401f
+          fixture=benchmark-jvm/src/main/java/io/github/jichuo1/meguviz/hook/benchmark/install/MemberLookupBatchBenchmark.java
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$candidate" HEAD
+          git merge-base --is-ancestor "$base" "$candidate"
+          echo "7dcac8370137198142308713dd1e543ac65d386ace3c2b44ac9842669e421102  $fixture" | sha256sum --check -
+          git diff --exit-code "$base" "$candidate" -- benchmark-jvm hook-api hook-testing gradle gradlew build.gradle.kts settings.gradle.kts gradle.properties
+          mkdir lookup-results
+          printf 'base=%s\ncandidate=%s\ndriver=%s\n' "$base" "$candidate" "$GITHUB_SHA" > lookup-results/revisions.txt
+          sha256sum "$fixture" >> lookup-results/revisions.txt
+          printf 'order=base-1,candidate-1,candidate-2,base-2\n' >> lookup-results/revisions.txt
+          java -version 2>> lookup-results/revisions.txt
+          uname -sm >> lookup-results/revisions.txt
+          lscpu | grep -E '^(Architecture|CPU\(s\)|Model name):' >> lookup-results/revisions.txt
+          for arm in base candidate; do
+            tree="$RUNNER_TEMP/lookup-$arm"
+            mkdir "$tree"
+            git archive "${!arm}" | tar -x -C "$tree"
+            test ! -e "$tree/$fixture"
+            cp "$fixture" "$tree/$fixture"
+            cmp "$fixture" "$tree/$fixture"
+            (cd "$tree" && bash gradlew :benchmark-jvm:classes --no-configuration-cache --no-build-cache --console=plain)
+          done
+      - name: Measure complete batches in AB then BA order
+        shell: bash
+        run: |
+          set -euo pipefail
+          args='-f 1 -t 1 -wi 2 -i 3 -w 500ms -r 500ms -prof gc -foe true'
+          printf '%s\n' "$args" >> lookup-results/revisions.txt
+          for sample in base-1 candidate-1 candidate-2 base-2; do
+            tree="$RUNNER_TEMP/lookup-${sample%-*}"
+            (cd "$tree" && bash gradlew :benchmark-jvm:jmh '-Pjmh.include=MemberLookupBatchBenchmark[.]resolveBatch$' "-Pjmh.args=$args" --no-configuration-cache --no-build-cache --console=plain)
+            mv "$tree/benchmark-jvm/build/reports/jmh/results.json" "lookup-results/$sample.json"
+          done
+          python3 tools/ci/compare_member_lookup.py lookup-results >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep paired JVM measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: member-lookup-ab-${{ github.sha }}
+          path: lookup-results/
+          retention-days: 14
+          if-no-files-found: warn
