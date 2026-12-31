@@ -29,7 +29,10 @@ import java.util.concurrent.TimeUnit;
  * events and an in-memory transport. The *All benchmarks refill N events in an untimed
  * per-invocation setup (JMH Level.Invocation timestamp overhead applies to small N).
  * See {@link TrackerSteadyStateBenchmark} for a variant without per-invocation setup.
- * Host JVM only; not ART evidence.
+ * The drain benchmarks include the final short or empty delivery. For a 64-record queue use
+ * {@code -p capacity=64 -p pending=64}; for a large backlog use equal values of 4096.
+ * Refilling is outside the timed operation but can still affect allocation and GC observations.
+ * The sink does no I/O, serialization or consumer-specific aggregation. Host JVM only.
  */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
@@ -39,17 +42,30 @@ public class TrackerDeliveryBenchmark {
     @Param({"1", "16", "128"})
     public int pending;
 
+    /** The default preserves the queue capacity of the original full-batch benchmarks. */
+    @Param({"1024"})
+    public int capacity;
+
+    private static final int DELIVERY_LIMIT = 32;
     private CallbackExceptionTracker tracker;
+    private CallbackExceptionTracker.Transport acceptRecord;
     private TraceFixtures.Producer producer;
     private CallbackExceptionTracker.BatchTransport acceptAll;
+    private CallbackExceptionTracker.BatchTransport acceptPrefix;
     private long sink;
 
     @Setup(Level.Trial)
     public void setUp() {
-        tracker = new CallbackExceptionTracker("bench-tracker", 1024);
+        if (pending < 1 || pending > capacity) throw new IllegalArgumentException("pending outside queue capacity");
+        tracker = new CallbackExceptionTracker("bench-tracker", capacity);
         producer = new TraceFixtures.Producer(tracker, "bench.tracker.hook",
                 new TraceFixtures.SyntheticFailure("bench", 4));
         acceptAll = this::all;
+        acceptRecord = event -> sink += event.timeNanos();
+        acceptPrefix = events -> {
+            for (int i = 0; i < events.size(); i++) sink += events.get(i).timeNanos();
+            return events.size();
+        };
     }
 
     private int all(List<CallbackExceptionTracker.Event> events) {
@@ -59,7 +75,34 @@ public class TrackerDeliveryBenchmark {
 
     @Setup(Level.Invocation)
     public void refill() {
+        sink = 0L;
         for (int i = tracker.pendingCount(); i < pending; i++) producer.capture();
+    }
+
+    /** Per-record acknowledgement, repeated until fewer than 32 records were delivered. */
+    @Benchmark
+    public long drainRecords32() throws Exception {
+        int total = 0;
+        int count;
+        do {
+            count = tracker.deliver(acceptRecord, DELIVERY_LIMIT);
+            total += count;
+        } while (count == DELIVERY_LIMIT);
+        if (total != pending) throw new AssertionError("record count changed");
+        return sink;
+    }
+
+    /** Positive-prefix acknowledgement with identical per-event consumption and drain limits. */
+    @Benchmark
+    public long drainBatches32() throws Exception {
+        int total = 0;
+        int count;
+        do {
+            count = tracker.deliverBatch(acceptPrefix, DELIVERY_LIMIT);
+            total += count;
+        } while (count == DELIVERY_LIMIT);
+        if (total != pending) throw new AssertionError("batch count changed");
+        return sink;
     }
 
     @Benchmark

@@ -131,6 +131,104 @@ public final class CallbackExceptionSnapshotTest {
         assertTrue(TestSupport.capture(call) instanceof UnsupportedOperationException);
     }
 
+    @Test public void recordDrainRetainsFailedHeadAcrossTheThirtyTwoRecordBoundary() throws Exception {
+        CallbackExceptionTracker tracker = new CallbackExceptionTracker("record-drain", 64);
+        Capture capture = new Capture(tracker);
+        Numbered[] failures = new Numbered[66];
+        for (int i = 0; i < failures.length; i++) failures[i] = new Numbered(0, i);
+        for (int i = 0; i < 64; i++) capture.capture(failures[i]);
+        List<CallbackExceptionTracker.Event> delivered = new ArrayList<>();
+        CallbackExceptionTracker.Event first = tracker.peekNext();
+        assertNotNull(first);
+        assertEquals(32, tracker.deliver(event -> {
+            if (delivered.isEmpty()) {
+                assertSame(first, event);
+                assertSame(event, tracker.peekNext());
+                // The current head is still reserved: a full queue must drop the new event.
+                capture.capture(failures[64]);
+                assertEquals(64, tracker.pendingCount());
+                assertEquals(1L, tracker.droppedCount());
+            }
+            delivered.add(event);
+        }, 32));
+        assertEquals(32, tracker.pendingCount());
+        CallbackExceptionTracker.Event failedHead = tracker.peekNext();
+        assertNotNull(failedHead);
+        assertSame(failures[32], failedHead.failure());
+        Exception rejected = new Exception("second batch first record");
+        try {
+            tracker.deliver(event -> {
+                assertSame(failedHead, event);
+                // A producer must be able to append while a record is awaiting acknowledgement.
+                AtomicReference<Throwable> producerFailure = new AtomicReference<>();
+                Thread producer = new Thread(() -> {
+                    try {
+                        new Capture(tracker).capture(failures[65]);
+                    } catch (Throwable problem) {
+                        producerFailure.set(problem);
+                    }
+                }, "record-drain-producer");
+                producer.setDaemon(true);
+                producer.start();
+                try {
+                    producer.join(5000);
+                    if (producer.isAlive()) {
+                        producer.interrupt();
+                        producer.join(1000);
+                        fail("producer waited for delivery");
+                    }
+                } catch (InterruptedException interrupted) {
+                    producer.interrupt();
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted while waiting for producer", interrupted);
+                }
+                assertNull(producerFailure.get());
+                assertEquals(33, tracker.pendingCount());
+                assertSame(failedHead, tracker.peekNext());
+                throw rejected;
+            }, 32);
+            fail("the transport failure must propagate");
+        } catch (Exception failure) {
+            assertSame(rejected, failure);
+        }
+        assertSame(failedHead, tracker.peekNext());
+        assertEquals(33, tracker.pendingCount());
+        assertEquals(32, tracker.deliver(delivered::add, 32));
+        assertSame(failedHead, delivered.get(32));
+        assertEquals(1, tracker.deliver(delivered::add, 32));
+        assertEquals(65, delivered.size());
+        for (int i = 0; i < 64; i++) assertSame(failures[i], delivered.get(i).failure());
+        assertSame(failures[65], delivered.get(64).failure());
+        assertEquals(0, tracker.pendingCount());
+        assertNull(tracker.peekNext());
+        assertEquals(0L, tracker.discardedCount());
+        assertEquals(0L, tracker.trackingFailureCount());
+        assertEquals(66L, delivered.size() + tracker.droppedCount());
+    }
+
+    @Test public void recordDrainAcceptsTheLargestLimitWithoutReservingCapacity() throws Exception {
+        for (int capacity : new int[]{1, 2, 3, 64}) {
+            CallbackExceptionTracker tracker = new CallbackExceptionTracker("record-limit", capacity);
+            Capture capture = new Capture(tracker);
+            for (int round = 0; round < 4; round++) {
+                Numbered[] failures = new Numbered[capacity];
+                for (int i = 0; i < capacity; i++) {
+                    failures[i] = new Numbered(round, i);
+                    capture.capture(failures[i]);
+                }
+                List<CallbackExceptionTracker.Event> received = new ArrayList<>();
+                assertEquals(capacity, tracker.deliver(received::add, Integer.MAX_VALUE));
+                assertEquals(capacity, received.size());
+                for (int i = 0; i < capacity; i++) assertSame(failures[i], received.get(i).failure());
+                assertEquals(0, tracker.pendingCount());
+                assertEquals(0, tracker.deliver(event -> fail("empty delivery"), Integer.MAX_VALUE));
+            }
+            assertEquals(0L, tracker.droppedCount());
+            assertEquals(0L, tracker.discardedCount());
+            assertEquals(0L, tracker.trackingFailureCount());
+        }
+    }
+
     @Test public void concurrentProducersNeitherLoseNorDuplicateAcceptedPrefixes() throws Throwable {
         int producers = 4;
         int perProducer = 5000;
