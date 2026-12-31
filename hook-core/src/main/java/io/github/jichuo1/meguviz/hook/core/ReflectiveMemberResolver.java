@@ -55,10 +55,18 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
     /** Positive per-call snapshot; see the class comment. Not thread-safe: one installAll call uses it. */
     private static final class MemberBatch implements Batch {
         private final ClassLoader loader;
-        // Created on first use, so a batch that serves a single target costs no more than resolve().
+        // Allocate the existing class and member maps lazily. One-off lookups never build a name index.
         private Map<String, Class<?>> loaded;
         private Map<String, Class<?>> initialized;
         private Map<Class<?>, Method[]> methods;
+        // One index per batch, at most 64 KiB of int payload. No wrapper per owner and no rebuild churn.
+        private static final int MIN_INDEXED_METHODS = 32;
+        private static final int MAX_INDEX_BYTES = 64 * 1024;
+        private static final int MAX_INDEXED_METHODS = MAX_INDEX_BYTES / (2 * Integer.BYTES);
+        private static final int HITS_BEFORE_INDEX = 4;
+        private Method[] frequentMethods;
+        private int successfulLookups;
+        private int[] links;
         private Map<Class<?>, Constructor<?>[]> constructors;
         private boolean closed;
 
@@ -97,6 +105,42 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             return table;
         }
 
+        /** Count successful lookups only. A miss never creates or selects an index candidate. */
+        void matched(Method[] table) {
+            if (links != null || table.length < MIN_INDEXED_METHODS || table.length > MAX_INDEXED_METHODS) return;
+            if (frequentMethods != table) {
+                frequentMethods = table;
+                successfulLookups = 1;
+            } else if (successfulLookups < HITS_BEFORE_INDEX) {
+                successfulLookups++;
+            }
+        }
+
+        /**
+         * Build only on a subsequent lookup of a repeatedly successful table. Bucket heads and
+         * next links share one array. One-based positions use zero as the end marker. Reverse
+         * construction preserves the original reflection order within every collision chain.
+         */
+        int[] index(Method[] table) {
+            if (frequentMethods != table || successfulLookups < HITS_BEFORE_INDEX) return null;
+            if (links == null) {
+                int n = table.length;
+                int[] built = new int[n * 2];
+                for (int i = n - 1; i >= 0; i--) {
+                    int bucket = bucket(table[i].getName(), n);
+                    built[n + i] = built[bucket];
+                    built[bucket] = i + 1;
+                }
+                links = built;
+            }
+            return links;
+        }
+
+        static int bucket(String name, int count) {
+            int hash = name.hashCode();
+            return ((hash ^ (hash >>> 16)) & Integer.MAX_VALUE) % count;
+        }
+
         Constructor<?>[] declaredConstructors(Class<?> type) {
             Constructor<?>[] table = constructors == null ? null : constructors.get(type);
             if (table == null) {
@@ -113,6 +157,9 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
             loaded = null;
             initialized = null;
             methods = null;
+            frequentMethods = null;
+            successfulLookups = 0;
+            links = null;
             constructors = null;
         }
     }
@@ -143,7 +190,11 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
                 }
             } else {
                 Method[] declared = batch == null ? type.getDeclaredMethods() : batch.declaredMethods(type);
-                for (Method method : declared) {
+                int[] links = batch == null ? null : batch.index(declared);
+                int n = declared.length;
+                int first = links == null ? 0 : links[MemberBatch.bucket(descriptor.memberName(), n)] - 1;
+                for (int i = first; i >= 0 && i < n; i = links == null ? i + 1 : links[n + i] - 1) {
+                    Method method = declared[i];
                     if (method.isBridge() || method.isSynthetic()) {
                         continue;
                     }
@@ -155,6 +206,7 @@ public final class ReflectiveMemberResolver implements BatchMemberResolver {
                     }
                     matches.add(method);
                 }
+                if (batch != null && !matches.isEmpty()) batch.matched(declared);
             }
         } catch (SecurityException error) {
             throw new BackendInstallException("cannot inspect " + descriptor.className() + ": " + error, error);

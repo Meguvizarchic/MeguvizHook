@@ -229,6 +229,9 @@ public final class DexRefHookBridge {
         List<QueryBindings> output = input.isEmpty()
                 ? Collections.emptyList() : new ArrayList<>(input.size());
         Map<MemberDescriptor, Outcome> outcomes = new LinkedHashMap<>();
+        // Keep the last valid input spelling across queries. The map still handles non-adjacent duplicates.
+        String lastOwner = null, lastName = null, lastPrototype = null;
+        Outcome lastOutcome = null;
         int resolutions = 0;
         int reused = 0;
         try (CodeScope scope = CodeScope.open(loader)) {
@@ -242,21 +245,33 @@ public final class DexRefHookBridge {
                         bindings.add(new CandidateBinding(candidate, Status.UNSUPPORTED_MEMBER, null, null, null));
                         continue;
                     }
-                    final MemberDescriptor descriptor;
-                    try {
-                        descriptor = descriptor(candidate);
-                    } catch (IllegalArgumentException | NullPointerException invalid) {
-                        bindings.add(new CandidateBinding(candidate, Status.INVALID_DESCRIPTOR, null, null,
-                                invalid.getClass().getName()));
-                        continue;
-                    }
-                    Outcome outcome = outcomes.get(descriptor);
-                    if (outcome == null) {
-                        outcome = resolve(scope, descriptor);
-                        outcomes.put(descriptor, outcome);
-                        resolutions++;
-                    } else {
+                    Outcome outcome;
+                    if (lastOutcome != null && lastOwner.equals(candidate.owner) && lastName.equals(candidate.name)
+                            && lastPrototype.equals(candidate.prototype)) {
+                        outcome = lastOutcome;
                         reused++;
+                    } else {
+                        final MemberDescriptor descriptor;
+                        try {
+                            descriptor = descriptor(candidate);
+                        } catch (IllegalArgumentException | NullPointerException invalid) {
+                            bindings.add(new CandidateBinding(candidate, Status.INVALID_DESCRIPTOR, null, null,
+                                    invalid.getClass().getName()));
+                            continue;
+                        }
+                        // Save only validated strings, never the source row or its per-occurrence access flags.
+                        lastOwner = candidate.owner;
+                        lastName = candidate.name;
+                        lastPrototype = candidate.prototype;
+                        outcome = outcomes.get(descriptor);
+                        if (outcome == null) {
+                            outcome = resolve(scope, descriptor);
+                            outcomes.put(descriptor, outcome);
+                            resolutions++;
+                        } else {
+                            reused++;
+                        }
+                        lastOutcome = outcome;
                     }
                     Method method = outcome.method;
                     Status status = outcome.status;

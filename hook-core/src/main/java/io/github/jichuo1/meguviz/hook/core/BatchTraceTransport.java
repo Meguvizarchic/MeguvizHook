@@ -158,8 +158,8 @@ public final class BatchTraceTransport {
         }
         if (count == 0) throw new IllegalArgumentException("empty batch");
         byte[] buffer = frame.buffer();
-        putInt(buffer, 0, MAGIC);
-        putInt(buffer, 4, count);
+        JsonLineTraceTransport.putInt(buffer, 0, MAGIC);
+        JsonLineTraceTransport.putInt(buffer, 4, count);
         if (sliced != null) sliced.writeRecord(buffer, 0, frame.size());
         else writer.writeRecord(reusable ? Arrays.copyOf(buffer, frame.size()) : frame.finish());
         return count;
@@ -337,12 +337,5 @@ public final class BatchTraceTransport {
     private static int readInt(byte[] bytes, int position) {
         return (bytes[position] & 255) << 24 | (bytes[position + 1] & 255) << 16
                 | (bytes[position + 2] & 255) << 8 | bytes[position + 3] & 255;
-    }
-
-    private static void putInt(byte[] bytes, int position, int value) {
-        bytes[position] = (byte) (value >>> 24);
-        bytes[position + 1] = (byte) (value >>> 16);
-        bytes[position + 2] = (byte) (value >>> 8);
-        bytes[position + 3] = (byte) value;
     }
 }

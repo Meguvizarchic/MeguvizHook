@@ -90,6 +90,92 @@ public class ReflectiveMemberBatchTest {
         }
     }
 
+    @Test public void repeatedWideTableLookupsPreserveOverloadsMissesAndReturnedListIsolation() throws Exception {
+        ReflectiveMemberResolver resolver = new ReflectiveMemberResolver();
+        ClassLoader loader = getClass().getClassLoader();
+        String owner = String.class.getName();
+        TargetSpec.DescriptorTarget length = TargetSpec.descriptor(TargetKind.METHOD, owner, "length").build();
+        TargetSpec.DescriptorTarget collision = TargetSpec.descriptor(TargetKind.METHOD, owner, "lenguI").build();
+        assertEquals("length".hashCode(), "lenguI".hashCode());
+        TargetSpec.DescriptorTarget overloads = TargetSpec.descriptor(TargetKind.METHOD, owner, "substring").build();
+        TargetSpec.DescriptorTarget exact = TargetSpec.descriptor(TargetKind.METHOD, owner, "substring")
+                .parameters("int", "int").returning("java.lang.String").build();
+        TargetSpec.DescriptorTarget wrongReturn = TargetSpec.descriptor(TargetKind.METHOD, owner, "substring")
+                .parameters("int", "int").returning("int").build();
+        try (BatchMemberResolver.Batch batch = resolver.openBatch(loader)) {
+            Executable retained = batch.resolve(length).get(0);
+            for (int round = 0; round < 8; round++) {
+                assertEquals(resolver.resolve(collision, loader), batch.resolve(collision));
+                assertTrue(batch.resolve(collision).isEmpty());
+                assertSame(retained, batch.resolve(length).get(0));
+                List<Executable> actual = batch.resolve(overloads);
+                assertEquals(resolver.resolve(overloads, loader), actual);
+                assertTrue(actual.size() >= 2);
+                actual.clear();
+                assertEquals(resolver.resolve(overloads, loader), batch.resolve(overloads));
+                assertEquals(resolver.resolve(exact, loader), batch.resolve(exact));
+                assertEquals(resolver.resolve(wrongReturn, loader), batch.resolve(wrongReturn));
+                assertTrue(batch.resolve(wrongReturn).isEmpty());
+            }
+        }
+    }
+
+    @Test public void nameIndexIsLazyBoundedAndReleasedOnClose() throws Exception {
+        ReflectiveMemberResolver resolver = new ReflectiveMemberResolver();
+        ClassLoader loader = getClass().getClassLoader();
+        TargetSpec.DescriptorTarget length = TargetSpec.descriptor(TargetKind.METHOD, String.class.getName(), "length").build();
+        TargetSpec.DescriptorTarget absent = TargetSpec.descriptor(TargetKind.METHOD, String.class.getName(), "absentMember").build();
+        TargetSpec.DescriptorTarget other = TargetSpec.descriptor(TargetKind.METHOD, Collections.class.getName(), "emptyList").build();
+        BatchMemberResolver.Batch batch = resolver.openBatch(loader);
+        try {
+            for (int i = 0; i < 8; i++) assertTrue(batch.resolve(absent).isEmpty());
+            assertNull(batchField(batch, "links"));
+            assertNull(batchField(batch, "frequentMethods"));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(1, batch.resolve(length).size());
+                assertNull("the first four successful lookups stay linear", batchField(batch, "links"));
+            }
+            assertEquals(1, batch.resolve(length).size());
+            int[] index = (int[]) batchField(batch, "links");
+            assertNotNull(index);
+            assertEquals(2 * String.class.getDeclaredMethods().length, index.length);
+            assertTrue("index payload exceeds the batch budget", (long) index.length * Integer.BYTES <= 64 * 1024);
+            for (int i = 0; i < 8; i++) {
+                assertEquals(resolver.resolve(other, loader), batch.resolve(other));
+                assertSame("a second owner must not replace the existing index", index, batchField(batch, "links"));
+            }
+            assertEquals(resolver.resolve(length, loader), batch.resolve(length));
+            assertSame(index, batchField(batch, "links"));
+            try (BatchMemberResolver.Batch independent = resolver.openBatch(loader)) {
+                for (int i = 0; i < 5; i++) assertEquals(1, independent.resolve(length).size());
+                assertNotNull(batchField(independent, "links"));
+                assertNotSame(index, batchField(independent, "links"));
+            }
+        } finally {
+            batch.close();
+        }
+        assertNull(batchField(batch, "links"));
+        assertNull(batchField(batch, "frequentMethods"));
+        assertNull(batchField(batch, "methods"));
+    }
+
+    @Test public void tinyTablesNeverAllocateANameIndex() throws Exception {
+        TargetSpec.DescriptorTarget target = TargetSpec.descriptor(TargetKind.METHOD,
+                Initialized.class.getName(), "value").build();
+        try (BatchMemberResolver.Batch batch = new ReflectiveMemberResolver().openBatch(getClass().getClassLoader())) {
+            for (int i = 0; i < 16; i++) assertEquals(1, batch.resolve(target).size());
+            assertNull(batchField(batch, "links"));
+            assertNull(batchField(batch, "frequentMethods"));
+        }
+    }
+
+    // Only resource-policy tests inspect private state; result equivalence is checked through the public API.
+    private static Object batchField(BatchMemberResolver.Batch batch, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = batch.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(batch);
+    }
+
     @Test public void missingClassIsLookedUpAgainWithinOneBatch() throws Exception {
         AtomicInteger requests = new AtomicInteger();
         ClassLoader flaky = new ClassLoader(getClass().getClassLoader()) {

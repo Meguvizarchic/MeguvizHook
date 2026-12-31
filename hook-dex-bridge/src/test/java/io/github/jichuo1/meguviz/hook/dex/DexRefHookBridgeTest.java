@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -72,6 +73,96 @@ public class DexRefHookBridgeTest {
         assertEquals(1, batch.queries().get(0).candidates().get(1).candidate().sourceIndex);
         assertEquals(batch.queries().get(0).candidates().get(0).method(),
                 batch.queries().get(1).candidates().get(0).method());
+    }
+
+    @Test public void repeatedTextAcrossQueriesKeepsEveryRowAndChecksItsFlags() throws Exception {
+        List<NativeEngine.QueryResult> queries = new ArrayList<>();
+        List<NativeEngine.MethodCandidate> rows = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            NativeEngine.MethodCandidate row = candidate(new String("sum"), new String("(II)I"), i % 2 == 0 ? 8 : 0, i);
+            rows.add(row);
+            queries.add(query(0, row));
+        }
+        DexRefHookBridge.Batch batch = DexRefHookBridge.bindBatch(queries, Target.class.getClassLoader(), 16);
+        assertEquals(1, batch.refResolutions());
+        assertEquals(15, batch.reusedDescriptors());
+        assertEquals(16, batch.queries().size());
+        Method sum = Target.class.getMethod("sum", int.class, int.class);
+        for (int i = 0; i < 16; i++) {
+            DexRefHookBridge.QueryBindings query = batch.queries().get(i);
+            assertSame(queries.get(i), query.query());
+            assertEquals(1, query.candidates().size());
+            DexRefHookBridge.CandidateBinding binding = query.candidates().get(0);
+            assertSame(rows.get(i), binding.candidate());
+            assertEquals(i % 2 == 0 ? DexRefHookBridge.Status.BOUND : DexRefHookBridge.Status.INVOCATION_MISMATCH,
+                    binding.status());
+            assertEquals(i % 2 == 0 ? sum : null, binding.method());
+        }
+    }
+
+    @Test public void everyDescriptorKeyComponentSeparatesOtherwiseIdenticalRows() throws Exception {
+        NativeEngine.MethodCandidate good = candidate("sum", "(II)I", 8, 0);
+        NativeEngine.MethodCandidate otherName = candidate("absent", "(II)I", 8, 1);
+        NativeEngine.MethodCandidate otherOwner = candidate("Lfixture/AbsentBridgeOwner;", "sum", "(II)I", 8, 2);
+        NativeEngine.MethodCandidate otherReturn = candidate("sum", "(II)J", 8, 3);
+        NativeEngine.MethodCandidate[] input = {
+                good, otherName, otherName, good, otherOwner, otherOwner, good, otherReturn, otherReturn, good
+        };
+        DexRefHookBridge.Batch batch = DexRefHookBridge.bindBatch(
+                Collections.singletonList(query(0, input)), Target.class.getClassLoader(), input.length);
+        assertEquals(4, batch.refResolutions());
+        assertEquals(6, batch.reusedDescriptors());
+        List<DexRefHookBridge.CandidateBinding> rows = batch.queries().get(0).candidates();
+        assertEquals(input.length, rows.size());
+        Method sum = Target.class.getMethod("sum", int.class, int.class);
+        for (int i = 0; i < input.length; i++) {
+            DexRefHookBridge.CandidateBinding row = rows.get(i);
+            assertSame(input[i], row.candidate());
+            assertEquals(DexRefHookBridge.Origin.UNVERIFIED, row.origin());
+            assertNotNull(row.refReceipt());
+            if (input[i] == good) {
+                assertEquals(DexRefHookBridge.Status.BOUND, row.status());
+                assertEquals(sum, row.method());
+            } else {
+                assertEquals(DexRefHookBridge.Status.REF_UNRESOLVED, row.status());
+                assertNull(row.method());
+            }
+        }
+    }
+
+    @Test public void invalidAndRejectedRowsDoNotPopulateOrConsumeDescriptorReuse() throws Exception {
+        NativeEngine.MethodCandidate good = candidate("sum", "(II)I", 8, 0);
+        NativeEngine.MethodCandidate missing = candidate("sum", "(II)J", 8, 1);
+        NativeEngine.QueryResult rejected = query(4, good);
+        NativeEngine.QueryResult accepted = query(0, good, candidate("sum", "(V)I", 8, 2),
+                candidate("sum", null, 8, 3), missing, missing, good);
+        List<NativeEngine.QueryResult> input = Arrays.asList(rejected, accepted);
+        AtomicInteger loads = new AtomicInteger();
+        assertThrows(IllegalArgumentException.class,
+                () -> DexRefHookBridge.bindBatch(input, countingLoader(loads), 6));
+        assertEquals(0, loads.get());
+        DexRefHookBridge.Batch batch = DexRefHookBridge.bindBatch(input, Target.class.getClassLoader(), 7);
+        assertEquals(2, batch.refResolutions());
+        assertEquals(2, batch.reusedDescriptors());
+        assertTrue(batch.queries().get(0).candidates().isEmpty());
+        List<DexRefHookBridge.CandidateBinding> rows = batch.queries().get(1).candidates();
+        assertEquals(6, rows.size());
+        assertEquals(DexRefHookBridge.Status.BOUND, rows.get(0).status());
+        assertEquals(DexRefHookBridge.Status.INVALID_DESCRIPTOR, rows.get(1).status());
+        assertEquals(DexRefHookBridge.Status.INVALID_DESCRIPTOR, rows.get(2).status());
+        assertEquals(DexRefHookBridge.Status.REF_UNRESOLVED, rows.get(3).status());
+        assertEquals(DexRefHookBridge.Status.REF_UNRESOLVED, rows.get(4).status());
+        assertEquals(DexRefHookBridge.Status.BOUND, rows.get(5).status());
+        assertEquals(IllegalArgumentException.class.getName(), rows.get(1).failureType());
+        assertEquals(NullPointerException.class.getName(), rows.get(2).failureType());
+        for (int i = 1; i <= 4; i++) {
+            DexRefHookBridge.CandidateBinding row = rows.get(i);
+            assertSame(accepted.candidate(i), row.candidate());
+            assertEquals(DexRefHookBridge.Origin.UNVERIFIED, row.origin());
+            assertNull(row.method());
+            if (i <= 2) assertNull(row.refReceipt());
+            else assertNotNull(row.refReceipt());
+        }
     }
 
     @Test public void nativeFailureNeverLoadsOrBindsItsProvisionalRows() throws Exception {
@@ -178,11 +269,16 @@ public class DexRefHookBridgeTest {
     }
 
     private static NativeEngine.MethodCandidate candidate(String name, String prototype, long flags, int source) throws Exception {
+        return candidate(OWNER, name, prototype, flags, source);
+    }
+
+    private static NativeEngine.MethodCandidate candidate(String owner, String name, String prototype, long flags, int source)
+            throws Exception {
         Constructor<NativeEngine.MethodCandidate> constructor = NativeEngine.MethodCandidate.class.getDeclaredConstructor(
                 long.class, long.class, long.class, long.class, String.class, String.class, String.class,
                 int.class, int.class, String.class, String.class);
         constructor.setAccessible(true);
-        return constructor.newInstance(1L, flags, 0L, 0L, OWNER, name, prototype, source, source,
+        return constructor.newInstance(1L, flags, 0L, 0L, owner, name, prototype, source, source,
                 "slot-" + source, "occurrence-" + source);
     }
 
