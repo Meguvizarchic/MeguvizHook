@@ -29,15 +29,11 @@ MeguvizHook 使用所选框架执行 Hook。SDK 的优化目标是减少不必�
 （[JDK 17 `Class.copyMethods`](https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/java/lang/Class.java)），
 ART 每次按隐藏 API 规则过滤并分配新的镜像（[AOSP java_lang_Class.cc](https://android.googlesource.com/platform/art/+/refs/heads/main/runtime/native/java_lang_Class.cc)）。
 模块启动时同一个类上的 N 个 Hook 因此复制 N 次成员表。批次只在一次 `installAll` 内、同一 loader 与 epoch
-下复用正向结果，与 ADR-0001 §1 的缓存键要求一致；它依赖 epoch 单调不回到旧值。独立审查提出的问题
-（合同文字、DSL 中带 owner 的 `hook` 会被静默丢弃、批次打开/关闭失败的处理、测试覆盖）已在提交前修正。
+下复用正向结果，与 ADR-0001 §1 的缓存键要求一致；它依赖 epoch 单调不回到旧值。
 
 评估后未做：同目标多个注册的自动融合（早退、before 失败、形状、PROTECTIVE、跨模块优先级与生命周期都不等价，
 设计说明见热路径第 2 轮 §4）；时间轮（每个 poller 最多一个到期评估，STPE 堆的代价可以忽略）；接收端切片写入；
 Ref 桥的安装批量（Ref 1.0.0 的共享作用域会累计 binding，需等 Ref 1.1 发布后改用 `resolveRaw`）。
-
-下一轮候选：在真实 101/102 框架与设备上复测（B01–B08，尤其多个 Binder 线程命中同一 Hook）；frame 仍为 64 B，
-单 after 的结果槽 32 B；Ref 1.1 发布后桥接改用 `resolveRaw`、`isCurrent` 并实现批次；显式的同目标 Hook 组。
 
 ## 第 1 轮优化（当前开发源码）
 
@@ -63,9 +59,6 @@ JMH，只说明同一宿主上新旧实现的相对差异，不是 ART、真实�
 `proceed()` 与 `proceed(args)` 成本相同）；`ENTRY_SNAPSHOT` 单数组；`READ_ARGS` 延迟取参（破坏 HotSpot 标量
 替换且 ART 无收益）；改变 `inFlight` 计数语义（单线程 LongAdder 更慢）；把 Ref 计划切换到 MethodHandle
 （异常、转换与调用者语义不同，Android 运行时不能依赖 LambdaMetafactory）。
-
-下一轮候选：在真实 101/102 框架上用 B01–B06 复测；`inFlight` 多线程争用；`Chain10xInvocation` 每次调用的
-24 B 适配器；桥在 Ref 1.1 发布后改用 `resolveRaw` 与单锁 `isCurrent`；等待到期的定时评估。
 
 ## 生命周期与通信约束
 

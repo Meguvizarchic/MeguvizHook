@@ -5,7 +5,7 @@
 
 **面向 Android 模块的 Java 与 Kotlin Hook SDK**
 
-[Maven Central](https://central.sonatype.com/artifact/io.github.jichuo1.meguviz.hook/hook-core) · [快速开始](#快速开始) · [AI Skill](.agents/skills/meguviz-hook/SKILL.md) · [许可证](LICENSE)
+[Maven Central](https://central.sonatype.com/artifact/io.github.jichuo1.meguviz.hook/hook-core) · [快速开始](#快速开始) · [许可证](LICENSE)
 
 </div>
 
@@ -40,9 +40,8 @@ Maven Central 已发布 groupId `io.github.jichuo1.meguviz.hook` 下共 8 个 `1
 | `hook-ref-bridge`、`hook-dex-bridge` | 可选的 Ref 成员定位与 DEX 扫描绑定桥 |
 | `hook-testing` | JVM `FakeBackend` 与契约测试工具 |
 
-## 文档与 AI 接入
+## 文档
 
-- [AI 工程接入与迁移 Skill](.agents/skills/meguviz-hook/SKILL.md)
 - [接入指南](docs/integration-guide.md) · [模块接入与生命周期](docs/module-entry-lifecycle.md) · [Kotlin DSL](hook-dsl/README.md) · [回调合同](docs/contracts/callback_contract.md)
 - [高级 Hook 操作](docs/advanced-hooks.md) · [MeguvizRef 接入](hook-ref-bridge/README.md) · [Maven Central 发布](docs/maven-central.md)
 - [AGPL-3.0 + NO CLAUDE Strict License (AGPLNC-3.0-Strict)](LICENSE)（`LicenseRef-AGPLNC-3.0-Strict`）
