@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       member_lookup_ab:
-        description: 'Also compare the fixed pre-index and indexed JVM batches (b42b842 vs c1219cf)'
+        description: 'Compare linear, indexed and split-loop JVM batches (fixed A/B/C revisions)'
         type: boolean
         required: false
         default: false
@@ -359,7 +359,7 @@ jobs:
           retention-days: 14
 
   member-lookup-ab:
-    name: JVM member lookup A/B (fixed revisions)
+    name: JVM member lookup A/B/C (fixed revisions)
     if: github.event_name == 'workflow_dispatch' && inputs.member_lookup_ab && github.repository == 'Meguvizarchic/MeguvizHook' && github.ref == 'refs/heads/optimize/post-1.2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -382,52 +382,69 @@ jobs:
         with:
           cmdline-tools-version: '16111833'
           packages: platform-tools
-      - name: Prepare identical benchmark sources and build both revisions
+      - name: Prepare identical benchmark sources and build three revisions
         shell: bash
         run: |
           set -euo pipefail
           sdkmanager "${CI_COMPILE_SDK_PACKAGE}" "build-tools;${CI_BUILD_TOOLS}"
           base=b42b842b88f31efb1e630d9c8f1e38e2cd02cee5
-          candidate=c1219cf931eb58af4c89bc690ae0470a562f401f
+          indexed=c1219cf931eb58af4c89bc690ae0470a562f401f
+          split=ce8079c54040884dd417dbb0aeda5dde9761b6ef
           fixture=benchmark-jvm/src/main/java/io/github/jichuo1/meguviz/hook/benchmark/install/MemberLookupBatchBenchmark.java
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor "$candidate" HEAD
-          git merge-base --is-ancestor "$base" "$candidate"
+          git merge-base --is-ancestor "$split" HEAD
+          git merge-base --is-ancestor "$indexed" "$split"
+          git merge-base --is-ancestor "$base" "$indexed"
           echo "7dcac8370137198142308713dd1e543ac65d386ace3c2b44ac9842669e421102  $fixture" | sha256sum --check -
-          git diff --exit-code "$base" "$candidate" -- benchmark-jvm hook-api hook-testing gradle gradlew build.gradle.kts settings.gradle.kts gradle.properties
+          for rev in "$base" "$indexed"; do
+            git diff --exit-code "$rev" "$split" -- benchmark-jvm ":(exclude)$fixture" hook-api hook-testing/src/main gradle gradlew build.gradle.kts settings.gradle.kts gradle.properties
+          done
+          test "$(git diff --name-only "$indexed" "$split" -- hook-core/src/main)" = 'hook-core/src/main/java/io/github/jichuo1/meguviz/hook/core/ReflectiveMemberResolver.java'
           mkdir lookup-results
-          printf 'base=%s\ncandidate=%s\ndriver=%s\n' "$base" "$candidate" "$GITHUB_SHA" > lookup-results/revisions.txt
+          printf 'base=%s\nindexed=%s\nsplit=%s\ndriver=%s\n' "$base" "$indexed" "$split" "$GITHUB_SHA" > lookup-results/revisions.txt
           sha256sum "$fixture" >> lookup-results/revisions.txt
-          printf 'order=base-1,candidate-1,candidate-2,base-2\n' >> lookup-results/revisions.txt
+          printf 'order=base-1,indexed-1,split-1,split-2,indexed-2,base-2\n' >> lookup-results/revisions.txt
           java -version 2>> lookup-results/revisions.txt
           uname -sm >> lookup-results/revisions.txt
           lscpu | grep -E '^(Architecture|CPU\(s\)|Model name):' >> lookup-results/revisions.txt
-          for arm in base candidate; do
+          for arm in base indexed split; do
             tree="$RUNNER_TEMP/lookup-$arm"
             mkdir "$tree"
             git archive "${!arm}" | tar -x -C "$tree"
-            test ! -e "$tree/$fixture"
-            cp "$fixture" "$tree/$fixture"
+            if [[ "$arm" != split ]]; then
+              test ! -e "$tree/$fixture"
+              cp "$fixture" "$tree/$fixture"
+            fi
             cmp "$fixture" "$tree/$fixture"
             (cd "$tree" && bash gradlew :benchmark-jvm:classes --no-configuration-cache --no-build-cache --console=plain)
           done
-      - name: Measure complete batches in AB then BA order
+      - name: Measure complete batches in A-B-C then C-B-A order
         shell: bash
         run: |
           set -euo pipefail
           args='-f 1 -t 1 -wi 2 -i 3 -w 500ms -r 500ms -prof gc -foe true'
           printf '%s\n' "$args" >> lookup-results/revisions.txt
-          for sample in base-1 candidate-1 candidate-2 base-2; do
+          for sample in base-1 indexed-1 split-1 split-2 indexed-2 base-2; do
             tree="$RUNNER_TEMP/lookup-${sample%-*}"
             (cd "$tree" && bash gradlew :benchmark-jvm:jmh '-Pjmh.include=MemberLookupBatchBenchmark[.]resolveBatch$' "-Pjmh.args=$args" --no-configuration-cache --no-build-cache --console=plain)
             mv "$tree/benchmark-jvm/build/reports/jmh/results.json" "lookup-results/$sample.json"
           done
-          python3 tools/ci/compare_member_lookup.py lookup-results >> "$GITHUB_STEP_SUMMARY"
+          # Use the same two-pair validator twice; keep the six original JSON files under their actual arm names.
+          for reference in base indexed; do
+            pair="$RUNNER_TEMP/lookup-$reference-vs-split"
+            mkdir "$pair"
+            for round in 1 2; do
+              cp "lookup-results/$reference-$round.json" "$pair/base-$round.json"
+              cp "lookup-results/split-$round.json" "$pair/candidate-$round.json"
+            done
+            echo "## $reference / split" >> "$GITHUB_STEP_SUMMARY"
+            python3 tools/ci/compare_member_lookup.py "$pair" | tee "lookup-results/$reference-vs-split.md" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Keep paired JVM measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: member-lookup-ab-${{ github.sha }}
+          name: member-lookup-abc-${{ github.sha }}
           path: lookup-results/
           retention-days: 14
           if-no-files-found: warn
